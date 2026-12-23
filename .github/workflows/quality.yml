@@ -65,7 +65,7 @@ jobs:
           name: evaluation
           path: backend/evaluation.json
   compose:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -76,11 +76,21 @@ jobs:
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3000/login >/dev/null
           curl -fsS http://127.0.0.1:8088/health
           docker compose exec -T api python scripts/bench_dashboard.py --rounds 20
-      - name: 浏览器验证局部恢复和投递监控
+      - name: 按前端锁文件安装测试依赖
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: 准备无头浏览器
+        working-directory: frontend
         run: |
-          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.56.1
-          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
-          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node frontend/scripts/smoke.cjs
+          # 优先复用运行器自带的 Chrome，避免每次重新安装系统依赖。
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "BROWSER_CHANNEL=chrome" >> "$GITHUB_ENV"
+          else
+            ./node_modules/.bin/playwright install --with-deps chromium
+          fi
+      - name: 浏览器验证局部恢复和投递监控
+        run: node frontend/scripts/smoke.cjs
       - name: 清理临时服务
         if: always()
         run: docker compose down
