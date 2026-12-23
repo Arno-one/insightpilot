@@ -6,4 +6,4 @@ def get_default_queue():
     # 中文注释：懒加载 RQ，避免未安装完整依赖时影响 FastAPI 基础应用导入。
     from rq import Queue
 
-    return Queue("insightpilot-default", connection=get_redis())
+    return Queue("insightpilot-default", connection=get_redis(decode=False))

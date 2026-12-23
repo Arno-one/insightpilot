@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import text
 
 from app.core.database import SessionLocal
+from app.shared.outbox import complete
+from app.modules.llm.policy import identity
 from app.modules.llm.client import generate_business_report_narrative
 from app.shared.ids import new_id
 
@@ -602,6 +604,7 @@ def run_business_report_workflow(
     user_id: str,
     report_type: str = "daily",
     report_date: str | None = None,
+    *, event=None,
 ) -> dict[str, Any]:
     db = SessionLocal()
     run_id = new_id("run")
@@ -610,6 +613,7 @@ def run_business_report_workflow(
     period = _resolve_report_period(report_type, anchor_date)
     started_at = datetime.now()
     started_ts = time.time()
+    scope = identity.set(dict(tenant_id=tenant_id, user_id=user_id))
     try:
         logger.info(
             "开始生成经营报告 tenant_id=%s, user_id=%s, report_type=%s, run_id=%s",
@@ -664,6 +668,9 @@ def run_business_report_workflow(
                 "started_ts": started_ts,
             }
         )
+        # 业务结果和事件确认必须同时生效。
+        if event:
+            complete(db, event)
         db.commit()
         return {"run_id": run_id, "status": final_state["status"], **final_state["output"]}
     except Exception as exc:
@@ -676,4 +683,5 @@ def run_business_report_workflow(
             db.rollback()
         raise
     finally:
+        identity.reset(scope)
         db.close()

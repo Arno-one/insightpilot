@@ -1,6 +1,8 @@
 import json
 import logging
 import time
+from threading import Lock
+from cachetools import TTLCache
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
@@ -15,6 +17,23 @@ from app.modules.rag.schemas import RagCitation, RagHit, RagSearchResponse
 from app.shared.ids import new_id
 
 logger = logging.getLogger(__name__)
+
+
+# 只缓存查询向量，命中时仍重新检索、鉴权并生成独立追踪。
+_vectors = TTLCache(maxsize=256, ttl=120)
+_vector_lock = Lock()
+
+
+def query_vector_for(tenant_id, user_id, query):
+    key = (tenant_id, user_id, settings.use_real_embedding, query)
+    with _vector_lock:
+        cached = _vectors.get(key)
+    if cached is not None:
+        return cached
+    vector = embed_query(query)
+    with _vector_lock:
+        _vectors[key] = vector
+    return vector
 
 
 def rewrite_query(question: str) -> str:
@@ -77,6 +96,22 @@ def _dedupe_hits(hits: list[RagHit]) -> list[RagHit]:
         seen.add(key)
         result.append(hit)
     return result
+
+
+def rank_hits(question: str, candidates: list[RagHit]) -> list[RagHit]:
+    """在候选集上按汉字双字组重合率和原始检索分数排序；不额外调用模型。"""
+    def grams(value):
+        value = "".join(value.lower().split())
+        return set(zip(value, value[1:]))
+
+    query = grams(rewrite_query(question))
+
+    def score(hit):
+        tokens = grams((hit.title or "") + hit.text)
+        similarity = len(query & tokens) / max(1, (len(query) * len(tokens)) ** 0.5)
+        return similarity + (hit.score or 0)
+
+    return sorted(candidates, key=score, reverse=True)
 
 
 def _citation_ref(hit: RagHit) -> str:
@@ -178,6 +213,10 @@ def _insert_trace(db: Session, tenant_id: str, user_id: str, trace_id: str, ques
 
 def search_knowledge(tenant_id: str, user_id: str, question: str, top_k: int = 5, enable_rerank: bool = True) -> RagSearchResponse:
     """执行在线 RAG 检索，返回可供 Agent 组装 Prompt 的上下文。"""
+    if not settings.rag_enabled:
+        # 轻量模式保留空证据，不伪造任何引用。
+        return RagSearchResponse(trace_id=new_id("trace"), question=question, rewritten_query=question,
+                                 hits=[], citations=[], answer_context="")
     total_start = time.time()
     timings: dict[str, int] = {}
 
@@ -186,7 +225,7 @@ def search_knowledge(tenant_id: str, user_id: str, question: str, top_k: int = 5
     timings["rewrite_ms"] = int((time.time() - t0) * 1000)
 
     t0 = time.time()
-    query_vector = embed_query(rewritten)
+    query_vector = query_vector_for(tenant_id, user_id, rewritten)
     timings["embed_ms"] = int((time.time() - t0) * 1000)
 
     client = get_milvus_client()
@@ -205,12 +244,14 @@ def search_knowledge(tenant_id: str, user_id: str, question: str, top_k: int = 5
         normalized.append(_normalize_hit(hit, settings.rag_qa_collection, len(normalized) + 1))
     for hit in doc_hits:
         normalized.append(_normalize_hit(hit, settings.rag_document_collection, len(normalized) + 1))
-    hits = _dedupe_hits(normalized)[:top_k]
+    t0 = time.time()
+    candidates = _dedupe_hits(normalized)
+    hits = (rank_hits(question, candidates) if enable_rerank else candidates)[:top_k]
     for index, hit in enumerate(hits, 1):
         hit.rank_no = index
         hit.citation_id = f"K{index}"
 
-    timings["rerank_ms"] = 0
+    timings["rerank_ms"] = int((time.time() - t0) * 1000) if enable_rerank else 0
     timings["total_ms"] = int((time.time() - total_start) * 1000)
     trace_id = new_id("trace")
     context = _build_context(hits)

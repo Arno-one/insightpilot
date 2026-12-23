@@ -1,10 +1,11 @@
 from functools import lru_cache
+from urllib.parse import quote
 from pathlib import Path
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_BACKEND_DIR = Path(__file__).resolve().parents[3]
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
 _PROJECT_ROOT = _BACKEND_DIR.parent
 
 
@@ -44,6 +45,20 @@ class Settings(BaseSettings):
     auth_token_expire_minutes: int = Field(720, validation_alias="AUTH_TOKEN_EXPIRE_MINUTES")
     auth_pbkdf2_iterations: int = Field(600000, validation_alias="AUTH_PBKDF2_ITERATIONS")
 
+    # 价格为每千 Token 美元单价；空映射代表尚未定价。
+    llm_prices: dict[str, tuple[float, float]] = {}
+    llm_routes: dict[str, str] = {}
+    llm_timeout: float = Field(25, gt=0)
+    llm_max_output: int = Field(1500, ge=64)
+    llm_input_chars: int = Field(16000, ge=1024)
+    tenant_daily_tokens: int = Field(0, ge=0)
+    user_daily_tokens: int = Field(0, ge=0)
+    dashboard_cache_seconds: int = Field(5, ge=0, le=60)
+    strict_embedding: bool = False
+    rag_enabled: bool = True
+    scheduler_tenant: str = "demo_tenant"
+    scheduler_risk_user: str = "u_manager_001"
+    scheduler_report_user: str = "u_owner_001"
     deepseek_api_key: str = Field("", validation_alias="DEEPSEEK_API_KEY")
     deepseek_base_url: str = Field("https://api.deepseek.com", validation_alias="DEEPSEEK_BASE_URL")
     nl2sql_model: str = Field("deepseek-chat", validation_alias="NL2SQL_MODEL")
@@ -74,7 +89,7 @@ class Settings(BaseSettings):
     @property
     def mysql_url(self) -> str:
         return (
-            f"mysql+pymysql://{self.mysql_user}:{self.mysql_password}"
+            f"mysql+pymysql://{self.mysql_user}:{quote(self.mysql_password, safe='')}"
             f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}?charset=utf8mb4"
         )
 
@@ -82,11 +97,11 @@ class Settings(BaseSettings):
     def mysql_readonly_url(self) -> str:
         user = self.mysql_readonly_user or self.mysql_user
         password = self.mysql_readonly_password if self.mysql_readonly_password is not None else self.mysql_password
-        return f"mysql+pymysql://{user}:{password}@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}?charset=utf8mb4"
+        return f"mysql+pymysql://{user}:{quote(password, safe='')}@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}?charset=utf8mb4"
 
     @property
     def redis_url(self) -> str:
-        auth = f":{self.redis_password}@" if self.redis_password else ""
+        auth = f":{quote(self.redis_password, safe='')}@" if self.redis_password else ""
         return f"redis://{auth}{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
 

@@ -3,6 +3,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.modules.llm.policy import identity
 from app.core.database import get_db
 from app.core.security import AuthError, decode_access_token
 
@@ -36,6 +37,10 @@ def get_current_user(
 
     if not user or user["status"] != 1 or user["is_deleted"] != 0:
         raise HTTPException(status_code=401, detail="账号已失效，请重新登录")
+
+    scope = identity.get()
+    if scope is not None:
+        scope.update(tenant_id=user["tenant_id"], user_id=user["user_id"])
 
     roles = db.execute(
         text(

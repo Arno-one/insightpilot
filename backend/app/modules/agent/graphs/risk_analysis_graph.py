@@ -11,6 +11,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
+from app.core.config import settings
+from app.shared.outbox import complete
+from app.modules.llm.policy import identity
 from app.modules.agent.memory_service import (
     build_customer_memory_snapshot,
     load_customer_memory_map,
@@ -183,6 +186,8 @@ def _retrieve_rag_context(
 ) -> dict[str, Any]:
     """检索销售知识库；RAG 失败时只降级，不阻断风险识别和审批草稿生成。"""
     question = _build_rag_question(customer, deal, risk_result)
+    if not settings.rag_enabled:
+        return {"status": "disabled", "question": question, "hit_count": 0, "citations": [], "sources": []}
     try:
         # 中文注释：延迟导入 RAG，避免 Worker 启动时因为向量库依赖导致整个队列不可用。
         from app.modules.rag.retrieval_service import search_knowledge
@@ -569,27 +574,6 @@ def _build_risk_mcp_gateway() -> MCPGateway:
         )
     )
     return gateway
-
-    return InternalToolRegistry(
-        [
-            *build_shared_internal_tools(),
-            ToolDefinition(
-                name="rag.retrieve_sales_context",
-                description="从销售知识库检索当前客户风险处置所需的 SOP、话术和案例上下文。",
-                handler=rag_retrieval_tool,
-            ),
-            ToolDefinition(
-                name="risk.generate_advice",
-                description="基于规则命中和知识上下文生成结构化风险建议。",
-                handler=risk_advice_tool,
-            ),
-            ToolDefinition(
-                name="approval.create_risk_draft",
-                description="把已通过复核的风险建议写入风险快照和人工审批草稿。",
-                handler=create_risk_draft_tool,
-            ),
-        ]
-    )
 
 
 def _update_failed_run(db: Session, tenant_id: str, run_id: str, exc: Exception, started_ts: float):
@@ -1048,12 +1032,13 @@ def build_risk_analysis_graph(db: Session):
     return graph.compile()
 
 
-def run_risk_analysis_workflow(tenant_id: str, user_id: str, customer_id: str | None = None) -> dict[str, Any]:
+def run_risk_analysis_workflow(tenant_id: str, user_id: str, customer_id: str | None = None, *, event=None) -> dict[str, Any]:
     """执行风险扫描图，并保持现有返回结构与落库行为兼容。"""
     db = SessionLocal()
     run_id = new_id("run")
     started_at = datetime.now()
     started_ts = time.time()
+    scope = identity.set(dict(tenant_id=tenant_id, user_id=user_id))
     try:
         logger.info(
             "开始风险扫描: tenant_id=%s, user_id=%s, customer_id=%s, run_id=%s",
@@ -1101,6 +1086,9 @@ def run_risk_analysis_workflow(tenant_id: str, user_id: str, customer_id: str | 
                 "started_ts": started_ts,
             }
         )
+        # 业务结果和事件确认必须同时生效。
+        if event:
+            complete(db, event)
         db.commit()
         return {"run_id": run_id, "status": final_state["status"], **final_state["output"]}
     except Exception as exc:
@@ -1113,4 +1101,5 @@ def run_risk_analysis_workflow(tenant_id: str, user_id: str, customer_id: str | 
             db.rollback()
         raise
     finally:
+        identity.reset(scope)
         db.close()

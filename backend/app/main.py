@@ -11,6 +11,8 @@ if str(_BACKEND_DIR) not in sys.path:
 
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.modules.llm.policy import identity
+from app.modules.dashboard import router as dashboard_router
 from app.modules.auth.router import router as auth_router
 from app.modules.crm.router import router as crm_router
 from app.modules.risk.router import router as risk_router
@@ -39,6 +41,15 @@ def create_app() -> FastAPI:
         description="面向中小企业的 AI 企业运营参谋系统",
     )
 
+    @app.middleware("http")
+    async def model_identity(request, call_next):
+        # 每个请求独享一个身份容器，供同步依赖和线程池中的模型调用共享。
+        token = identity.set({})
+        try:
+            return await call_next(request)
+        finally:
+            identity.reset(token)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -47,6 +58,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    app.include_router(dashboard_router, prefix="/api", tags=["驾驶舱与运维"])
     app.include_router(auth_router, prefix="/api/auth", tags=["认证与权限"])
     app.include_router(crm_router, prefix="/api/crm", tags=["CRM"])
     app.include_router(risk_router, prefix="/api/risk", tags=["风险分析"])
@@ -61,7 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(system_router, prefix="/api/system", tags=["系统管理"])
     app.include_router(agent_studio_router, prefix="/api/agent-studio", tags=["Agent Studio"])
 
-    app.include_router(memory_router, prefix="/api/memory", tags=["Memory璁板繂"])
+    app.include_router(memory_router, prefix="/api/memory", tags=["记忆管理"])
 
     @app.get("/health")
     def health():

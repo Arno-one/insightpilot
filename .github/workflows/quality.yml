@@ -1,0 +1,86 @@
+name: 工程回归
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only
+          MYSQL_DATABASE: pilot_ci_suite
+          MYSQL_USER: pilot
+          MYSQL_PASSWORD: ci-only
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysql -h127.0.0.1 -upilot -pci-only pilot_ci_suite -e 'SELECT 1'"
+          --health-interval=5s --health-retries=30 --health-timeout=4s
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_USER: pilot
+      MYSQL_PASSWORD: ci-only
+      MYSQL_DATABASE: pilot_ci_suite
+      RAG_ENABLED: 'false'
+      USE_REAL_EMBEDDING: 'false'
+      AUTH_SECRET_KEY: ci-only-for-isolated-run
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: 安装依赖和检查语法
+        run: |
+          python -m pip install -r requirements.txt ruff
+          python -m pip check
+          ruff check --select E9,F63,F7,F82 app scripts tests
+          python -m compileall -q app
+      - name: 全新迁移和重复初始化
+        run: |
+          python -m scripts.bootstrap --demo
+          python -m scripts.bootstrap --demo
+          python -m alembic current
+      - name: 后端测试与离线评测
+        run: |
+          set -o pipefail
+          REDIS_DB=14 python -m pytest tests -q
+          python -m scripts.evaluate | tee evaluation.json
+      - name: 真实队列端到端验证
+        run: |
+          python worker.py & worker=$!
+          python outbox_worker.py & dispatcher=$!
+          trap 'kill "$worker" "$dispatcher" || true' EXIT
+          python -m scripts.check_flow --rq
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation
+          path: backend/evaluation.json
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 构建镜像并验证演示环境
+        run: |
+          docker compose --profile rag config -q
+          docker compose up --build -d --wait --wait-timeout 180
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3000/login >/dev/null
+          curl -fsS http://127.0.0.1:8088/health
+          docker compose exec -T api python scripts/bench_dashboard.py --rounds 20
+      - name: 浏览器验证局部恢复和投递监控
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.56.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node frontend/scripts/smoke.cjs
+      - name: 清理临时服务
+        if: always()
+        run: docker compose down

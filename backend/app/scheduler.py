@@ -1,14 +1,15 @@
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.core.queue import get_default_queue
+from app.core.config import settings
 
-DEFAULT_TENANT_ID = "demo_tenant"
-RISK_SCAN_USER_ID = "u_manager_001"
-REPORT_USER_ID = "u_owner_001"
+DEFAULT_TENANT_ID = settings.scheduler_tenant
+RISK_SCAN_USER_ID = settings.scheduler_risk_user
+REPORT_USER_ID = settings.scheduler_report_user
 
 
 def enqueue_risk_scan(queue=None, tenant_id: str = DEFAULT_TENANT_ID, user_id: str = RISK_SCAN_USER_ID) -> str:
-    """定时触发风险扫描；V1 固定 demo_tenant，后续完整多租户时改为按租户遍历。"""
+    """定时触发风险扫描；每个调度实例负责一个配置的租户。"""
     queue = queue or get_default_queue()
     job = queue.enqueue(
         "app.workers.risk_jobs.run_risk_scan",

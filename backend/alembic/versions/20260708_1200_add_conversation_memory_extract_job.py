@@ -1,6 +1,6 @@
 """新增对话长期事实抽取任务表
 
-Revision ID: 20260708_conversation_memory_extract_job
+Revision ID: 20260708_memory_extract_job
 Revises: 20260708_customer_memory_atomic
 Create Date: 2026-07-08 12:00:00
 """
@@ -8,7 +8,7 @@ Create Date: 2026-07-08 12:00:00
 from alembic import op
 
 
-revision = "20260708_conversation_memory_extract_job"
+revision = "20260708_memory_extract_job"
 down_revision = "20260708_customer_memory_atomic"
 branch_labels = None
 depends_on = None

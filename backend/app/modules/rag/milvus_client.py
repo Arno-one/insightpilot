@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 def get_milvus_client() -> MilvusClient:
     """创建 MilvusClient，并尽量切换到 InsightPilot 独立数据库。"""
-    client = MilvusClient(uri=settings.milvus_uri)
+    client = MilvusClient(uri=settings.milvus_uri, timeout=10)
     # 中文注释：Milvus Lite 使用本地 .db 文件时不支持 database API，跳过切库避免测试日志噪音。
     if settings.milvus_uri.lower().endswith(".db"):
         return client
@@ -154,5 +154,6 @@ def hybrid_search(collection_name: str, query: str, query_vector: list[float], t
         ranker=RRFRanker(k=60),
         limit=top_k,
         output_fields=output_fields,
+        timeout=10,
     )
     return list(results[0]) if results else []

@@ -138,11 +138,14 @@ function TasksPageContent() {
     }));
   }
 
-  async function loadTasks() {
+  // 服务端分页后，筛选变化回到第一页；批量操作只针对当前页。
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  async function loadTasks(target = page) {
     setLoading(true);
     setError("");
     try {
-      const query = new URLSearchParams();
+      const query = new URLSearchParams({ page: String(target), page_size: "50" });
       if (customerFilter) {
         query.set("customer_id", customerFilter);
       }
@@ -164,6 +167,9 @@ function TasksPageContent() {
       const suffix = query.toString() ? `?${query.toString()}` : "";
       const response = await apiFetch<Task[]>(`/api/tasks${suffix}`);
       setItems(response.data);
+      setHasNext(Boolean(response.has_more));
+      setPage(target);
+      setSelectedIds([]);
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : "任务列表加载失败。");
     } finally {
@@ -309,7 +315,7 @@ function TasksPageContent() {
   }
 
   useEffect(() => {
-    loadTasks();
+    loadTasks(1);
   }, [assigneeUserFilter, customerFilter, filters]);
 
   useEffect(() => {
@@ -411,6 +417,11 @@ function TasksPageContent() {
 
       {message ? <p className="success-text">{message}</p> : null}
       {error ? <ErrorCard message={error} detail="请确认任务接口、权限与后端服务是否运行正常。" /> : null}
+      {(page > 1 || hasNext) && <div className="page-actions">
+        <button className="button-secondary" disabled={loading || page === 1} onClick={() => loadTasks(page - 1)}>上一页</button>
+        <span>第 {page} 页 · 快速筛选和统计仅含本页</span>
+        <button className="button-secondary" disabled={loading || !hasNext} onClick={() => loadTasks(page + 1)}>下一页</button>
+      </div>}
       {loading ? <LoadingCard detail="正在同步销售任务、负责人和截止时间。" /> : null}
       {!loading && !sortedItems.length && !error ? (
         <EmptyCard text="当前还没有销售任务。" detail="可以先从审批台通过一条 AI 建议，再回到这里查看任务落地情况。" />

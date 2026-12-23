@@ -314,6 +314,10 @@ def _cleanup_temp_records(tenant_id: str, customer_id: str):
             {"tenant_id": tenant_id, "customer_id": customer_id},
         )
         db.execute(
+            text("DELETE FROM task_outbox WHERE tenant_id = :tenant_id AND customer_id = :customer_id"),
+            {"tenant_id": tenant_id, "customer_id": customer_id},
+        )
+        db.execute(
             text("DELETE FROM sales_task WHERE tenant_id = :tenant_id AND customer_id = :customer_id"),
             {"tenant_id": tenant_id, "customer_id": customer_id},
         )
@@ -333,6 +337,8 @@ def _cleanup_temp_records(tenant_id: str, customer_id: str):
 
 
 def test_batch_approval_and_task_flow_against_real_mysql(monkeypatch):
+    # 发送函数已模拟，显式开启邮件路径，不依赖本机凭据。
+    monkeypatch.setattr(email_service, "smtp_is_configured", lambda: True)
     monkeypatch.setattr(
         email_service,
         "send_task_assignment_email",

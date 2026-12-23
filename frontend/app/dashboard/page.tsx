@@ -7,77 +7,60 @@ import { useEffect, useState } from "react";
 
 
 import { AppShell } from "@/components/layout/AppShell";
-import { apiFetch, getStoredUser, hasAnyPermission } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 
-type RiskSnapshot = { risk_level: string };
-type Approval = { status: string };
-type Task = { status: string };
-type Report = { report_id: string; summary: string; suggestions: string };
-
-// 每个模块独立请求，慢接口或局部故障不会挡住其他指标。
-function useDashboardList<T>(path: string, label: string, permissions: string[]) {
-  const [attempt, setAttempt] = useState(0);
-  const [items, setItems] = useState<T[] | null>(null);
-  const [status, setStatus] = useState("加载中");
-
-  useEffect(() => {
-    if (!hasAnyPermission(getStoredUser(), permissions)) {
-      setStatus("无权限");
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 12000);
-    let active = true;
-    apiFetch<T[]>(path, { signal: controller.signal })
-      .then(({ data }) => {
-        if (!Array.isArray(data)) throw new Error("接口未返回列表");
-        if (active) {
-          setItems(data);
-          setStatus("");
-        }
-      })
-      .catch(() => {
-        if (active) setStatus(controller.signal.aborted ? "请求超时" : "加载失败");
-      })
-      .finally(() => window.clearTimeout(timer));
-
-    // 页面切换时取消请求，防止旧响应覆盖新状态。
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [path, permissions, attempt]);
-
-  function retry() {
-    setStatus("加载中");
-    setAttempt((value) => value + 1);
-  }
-
-  return { label, items, status, retry, failed: status === "加载失败" || status === "请求超时" };
-}
-
-// 权限列表保持引用稳定，避免每次渲染都重新发请求。
-const riskPermissions = ["crm:risk:read:team", "crm:risk:read:all"];
-const approvalPermissions = ["approval:review:agent_task"];
-const taskPermissions = ["task:read:self", "task:read:team", "task:read:all"];
-const reportPermissions = ["report:read:team", "report:read:all"];
+type Section = "risks" | "approvals" | "tasks" | "reports";
+type Overview = {
+  risks: { high?: number; medium?: number; total?: number; status?: string };
+  approvals: { pending?: number; status?: string };
+  tasks: { active?: number; status?: string };
+  reports: { summary?: string; suggestions?: string; status?: string };
+};
+const labels = { risks: "客户风险", approvals: "审批", tasks: "销售任务", reports: "经营日报" };
 
 export default function DashboardPage() {
   const [dashView, setDashView] = useState<"signals" | "brief">("signals");
-  const risks = useDashboardList<RiskSnapshot>("/api/risk/snapshots", "客户风险", riskPermissions);
-  const approvals = useDashboardList<Approval>("/api/approvals", "审批", approvalPermissions);
-  const tasks = useDashboardList<Task>("/api/tasks", "销售任务", taskPermissions);
-  const reports = useDashboardList<Report>("/api/reports", "经营日报", reportPermissions);
-  const failures = [risks, approvals, tasks, reports].filter((section) => section.failed);
+  const [data, setData] = useState<Partial<Overview>>({});
 
-  // 未返回数据时保留空值，只有成功返回的空列表才显示为零。
-  const high = risks.items?.filter((item) => item.risk_level === "high").length;
-  const medium = risks.items?.filter((item) => item.risk_level === "medium").length;
-  const pending = approvals.items?.filter((item) => item.status === "pending").length;
-  const active = tasks.items?.filter((item) => ["pending", "in_progress"].includes(item.status)).length;
-  const latestReport = reports.items?.[0];
+  // 首屏只发一次聚合请求；重试按模块合并，避免覆盖其他模块的更新。
+  async function load(section?: Section, signal?: AbortSignal) {
+    const names = section ? [section] : Object.keys(labels) as Section[];
+    function show(status: string) {
+      const changes = Object.fromEntries(names.map(name => [name, { status }]));
+      setData(previous => ({ ...previous, ...changes }));
+    }
+    show("加载中");
+    try {
+      const timeout = AbortSignal.timeout(12000);
+      const response = await apiFetch<Overview>("/api/dashboard/overview" + (section ? "?section=" + section : ""), {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+      });
+      if (names.some(name => !response.data?.[name])) throw new Error("缺少模块数据");
+      if (!signal?.aborted) setData(previous => ({ ...previous, ...response.data }));
+    } catch {
+      if (!signal?.aborted) show("加载失败");
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(undefined, controller.signal);
+    return () => controller.abort();
+  }, []);
+
+  function moduleState(name: Section) {
+    const status = data[name]?.status ?? (data[name] ? "" : "加载中");
+    return { label: labels[name], status, retry: () => load(name) };
+  }
+  const risks = moduleState("risks");
+  const tasks = moduleState("tasks");
+  const approvals = moduleState("approvals");
+  const reports = moduleState("reports");
+  const failures = [risks, approvals, tasks, reports].filter(item => item.status === "加载失败");
+  const { high, medium, total = 0 } = data.risks || {};
+  const pending = data.approvals?.pending;
+  const active = data.tasks?.active;
+  const latestReport = data.reports;
 
   const commandSignals = [
     { label: "风险", status: risks.status, title: high ? "优先跟进高风险客户" : "暂无高风险客户",
@@ -95,7 +78,6 @@ export default function DashboardPage() {
     { name: "待审批", value: pending, source: approvals, Icon: ClipboardCheck, tone: "blue", path: "/approvals" },
     { name: "待办及进行中", value: active, source: tasks, Icon: ListChecks, tone: "green", path: "/tasks" }
   ];
-  const total = risks.items?.length || 0;
   const highShare = total ? (high || 0) / total * 100 : 0;
   const combined = total ? highShare + (medium || 0) / total * 100 : 0;
 

@@ -1,11 +1,14 @@
 import time
+from threading import Lock
+from cachetools import TTLCache
 from typing import Any
 
 from openai import OpenAI
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.modules.llm.usage import estimate_llm_cost, extract_token_usage, record_llm_call
+from app.modules.llm import policy
+from app.modules.llm.usage import extract_token_usage, record_llm_call
 from app.modules.nl2sql import dao
 from app.modules.nl2sql.prompt_builder import build_messages
 from app.modules.nl2sql.schema_context import build_schema_text, get_tables_with_column
@@ -14,7 +17,8 @@ from app.modules.nl2sql.sql_formatter import format_sql, normalize_question
 from app.modules.nl2sql.sql_validator import ensure_soft_delete_filters, validate_sql
 
 
-_cache: dict[str, dict[str, Any]] = {}
+_cache = TTLCache(maxsize=128, ttl=30)
+_cache_lock = Lock()
 
 
 def create_session(db: Session, current_user: dict, *, title: str | None, data_scope: str, context_json: dict | None) -> dict:
@@ -93,10 +97,11 @@ def generate_sql(
     started = time.perf_counter()
     status = "success"
     error_message = None
-    client = OpenAI(api_key=settings.deepseek_api_key, base_url=settings.deepseek_base_url)
+    model_name = policy.model_for("nl2sql.generate_sql", settings.nl2sql_model)
+    client = OpenAI(api_key=settings.deepseek_api_key, base_url=settings.deepseek_base_url, timeout=settings.llm_timeout, max_retries=0)
     try:
-        response = client.chat.completions.create(
-            model=settings.nl2sql_model,
+        response = policy.request(client, tenant_id, user_id,
+            model=model_name,
             max_tokens=500,
             temperature=0,
             messages=build_messages(question, schema_text=schema_text),
@@ -105,22 +110,20 @@ def generate_sql(
         return response.choices[0].message.content or "UNSUPPORTED", int((time.perf_counter() - started) * 1000)
     except Exception as exc:
         status = "failed"
-        error_message = str(exc)[:1000]
+        error_message = type(exc).__name__
         usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-        raise
+        # 超时、额度不足或供应商不可用时不执行 SQL，走原有不支持分支和审计。
+        return "UNSUPPORTED", int((time.perf_counter() - started) * 1000)
     finally:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         record_llm_call(
             tenant_id=tenant_id,
             user_id=user_id,
             source="nl2sql.generate_sql",
-            model=settings.nl2sql_model,
+            model=model_name,
             status=status,
             latency_ms=elapsed_ms,
-            estimated_cost=estimate_llm_cost(
-                prompt_tokens=usage["prompt_tokens"],
-                completion_tokens=usage["completion_tokens"],
-            ),
+            estimated_cost=policy.price(model_name, usage),
             error_message=error_message,
             metadata_json=metadata_json,
             **usage,
@@ -182,8 +185,11 @@ def query(db_rw: Session, db_readonly: Session, current_user: dict, *, question:
         question=question,
     )
 
-    cache_key = f"{current_user['tenant_id']}:{current_user['user_id']}:{normalize_question(question)}"
-    cached = _cache.get(cache_key)
+    # 权限发生变化后不再复用旧查询，限制进程内存和过期数据的可见时间。
+    cache_key = (current_user["tenant_id"], current_user["user_id"], session.get("data_scope"),
+                 tuple(sorted(current_user.get("permission_codes", []))), normalize_question(question))
+    with _cache_lock:
+        cached = _cache.get(cache_key)
     if cached:
         audit = dao.update_query_audit(
             db_rw,
@@ -347,7 +353,8 @@ def query(db_rw: Session, db_readonly: Session, current_user: dict, *, question:
         is_cached=False,
         metadata_json={"validator": {"valid": True}, "audit": {"status": audit["status"]}},
     )
-    _cache[cache_key] = {"sql": sql, "result": result, "summary": summary}
+    with _cache_lock:
+        _cache[cache_key] = {"sql": sql, "result": result, "summary": summary}
     return {
         "session_id": session["session_id"],
         "query_id": audit["query_id"],

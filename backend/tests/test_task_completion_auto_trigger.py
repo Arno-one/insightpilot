@@ -1,56 +1,72 @@
-from app.modules.task import router as task_router
+"""只在专用测试库验证事务、租约和幂等，不运行演示库的事件。"""
+from uuid import uuid4
+import pytest
+from sqlalchemy import text
+
+from app.core.database import SessionLocal
+from app.shared import outbox
 
 
-class _DummyJob:
-    def __init__(self, job_id: str):
-        self.id = job_id
+@pytest.fixture
+def event():
+    tenant = "qa_" + uuid4().hex
+    with SessionLocal.begin() as db:
+        outbox.schedule_completion(db, {"tenant_id": tenant, "user_id": "u"},
+                                   {"task_id": "task", "customer_id": "c"})
+        rows = db.execute(text("SELECT id FROM task_outbox WHERE tenant_id=:t"), {"t": tenant}).scalars().all()
+        assert len(rows) == 2
+    try:
+        yield tenant, rows[0]
+    finally:
+        with SessionLocal.begin() as db:
+            db.execute(text("DELETE FROM task_outbox WHERE tenant_id=:t"), {"t": tenant})
 
 
-class _DummyQueue:
-    def __init__(self):
-        self.calls: list[tuple[str, tuple, dict]] = []
-
-    def enqueue(self, job_name: str, *args, **kwargs):
-        self.calls.append((job_name, args, kwargs))
-        return _DummyJob(f"job_{len(self.calls)}")
-
-
-def test_trigger_post_completion_jobs_submits_risk_and_report_jobs(monkeypatch):
-    dummy_queue = _DummyQueue()
-    monkeypatch.setattr(task_router, "get_default_queue", lambda: dummy_queue)
-
-    result = task_router._trigger_post_completion_jobs(
-        {"tenant_id": "demo_tenant", "user_id": "u_manager_001"},
-        {"customer_id": "cust_demo_001"},
-    )
-
-    assert result["enqueue_status"] == "submitted"
-    assert result["risk_scan_job_id"] == "job_1"
-    assert result["daily_report_job_id"] == "job_2"
-    assert dummy_queue.calls == [
-        (
-            "app.workers.risk_jobs.run_risk_scan",
-            ("demo_tenant", "u_manager_001", "cust_demo_001"),
-            {"job_timeout": 600},
-        ),
-        (
-            "app.workers.report_jobs.generate_daily_report",
-            ("demo_tenant", "u_manager_001"),
-            {"job_timeout": 600},
-        ),
-    ]
+def test_rollback():
+    tenant = "qa_" + uuid4().hex
+    with SessionLocal() as db:
+        outbox.schedule_completion(db, {"tenant_id": tenant, "user_id": "u"},
+                                   {"task_id": "task", "customer_id": "c"})
+        db.rollback()
+        assert not db.scalar(text("SELECT COUNT(*) FROM task_outbox WHERE tenant_id=:t"), {"t": tenant})
 
 
-def test_trigger_post_completion_jobs_does_not_raise_when_queue_fails(monkeypatch):
-    def _raise_queue_error():
-        raise RuntimeError("redis unavailable")
+def test_expired_and_duplicate(event):
+    _, key = event
+    with SessionLocal.begin() as db:
+        db.execute(text("UPDATE task_outbox SET state='running',token='new' WHERE id=:id"), {"id": key})
+        with pytest.raises(RuntimeError):
+            outbox.complete(db, (key, "old"))
+        outbox.complete(db, (key, "new"))
+    assert outbox.consume(key, "new") == "duplicate"
 
-    monkeypatch.setattr(task_router, "get_default_queue", _raise_queue_error)
 
-    result = task_router._trigger_post_completion_jobs(
-        {"tenant_id": "demo_tenant", "user_id": "u_manager_001"},
-        {"customer_id": "cust_demo_001"},
-    )
+def test_failure_and_dead(event):
+    _, key = event
+    for count, state in [(1, "pending"), (outbox.MAX_ATTEMPTS, "dead")]:
+        with SessionLocal.begin() as db:
+            db.execute(text("UPDATE task_outbox SET attempts=:n,state='queued',token='a' WHERE id=:id"),
+                       {"n": count, "id": key})
+        outbox.fail(key, "a", ConnectionError(), "queued")
+        with SessionLocal() as db:
+            assert db.scalar(text("SELECT state FROM task_outbox WHERE id=:id"), {"id": key}) == state
 
-    assert result["enqueue_status"] == "failed"
-    assert "redis unavailable" in result["error_message"]
+
+def test_admin_retry_tenant_and_state(event):
+    from fastapi import HTTPException
+    from app.modules.dashboard import retry
+
+    # 失败事件只允许所属租户重新投递一次。
+    tenant, key = event
+    with SessionLocal() as db:
+        db.execute(text("UPDATE task_outbox SET state='dead',attempts=5 WHERE id=:id"), {"id": key})
+        db.commit()
+        for scope in ["other", tenant, tenant]:
+            user = dict(tenant_id=scope, user_id="admin")
+            if scope == tenant and db.scalar(text("SELECT state FROM task_outbox WHERE id=:id"), {"id": key}) == "dead":
+                retry(key, user, db)
+            else:
+                with pytest.raises(HTTPException) as error:
+                    retry(key, user, db)
+                assert error.value.status_code == 409
+        assert db.execute(text("SELECT state,attempts FROM task_outbox WHERE id=:id"), {"id": key}).one() == ("pending", 0)

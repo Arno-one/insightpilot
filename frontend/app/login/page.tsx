@@ -6,17 +6,19 @@ import { FormEvent, useState } from "react";
 
 import { getDefaultRoute, login, saveSession } from "@/lib/api";
 
-const demoAccounts = [
+// 生产构建关闭演示账号及自动填充。
+const demo = process.env.NEXT_PUBLIC_DEMO !== "false";
+const demoAccounts = demo ? [
   { label: "系统管理席位", username: "admin", password: "Admin@123456", note: "维护角色权限开关与用户角色分配。" },
   { label: "老板席位", username: "owner", password: "Owner@123456", note: "查看经营全景、日报与全局风险。" },
   { label: "主管席位", username: "manager", password: "Manager@123456", note: "审批 AI 任务并调度销售执行。" },
   { label: "销售席位", username: "sales01", password: "Sales@123456", note: "跟进自己的任务与客户动作。" }
-];
+] : [];
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("manager");
-  const [password, setPassword] = useState("Manager@123456");
+  const [username, setUsername] = useState(demo ? "manager" : "");
+  const [password, setPassword] = useState(demo ? "Manager@123456" : "");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -65,7 +67,7 @@ export default function LoginPage() {
           </form>
 
           {/* 演示账号只填入表单，保留登录确认。 */}
-          <small>快速选择演示账号</small>
+          {demo && <small>快速选择演示账号</small>}
           <div className="demo-accounts">
             {demoAccounts.map((account) => (
               <button

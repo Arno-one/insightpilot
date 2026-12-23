@@ -34,3 +34,6 @@ dist/
 # OS
 Thumbs.db
 .DS_Store
+
+.env.production
+.env.*.local

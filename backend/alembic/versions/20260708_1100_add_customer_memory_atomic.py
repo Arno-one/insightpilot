@@ -1,6 +1,6 @@
 """新增客户原子长期记忆表
 Revision ID: 20260708_customer_memory_atomic
-Revises: 20260704_1016_add_memory_governance_state
+Revises: 20260704_agent_publish_audit
 Create Date: 2026-07-08 11:00:00
 """
 
@@ -8,7 +8,7 @@ from alembic import op
 
 
 revision = "20260708_customer_memory_atomic"
-down_revision = "20260704_1016_add_memory_governance_state"
+down_revision = "20260704_agent_publish_audit"
 branch_labels = None
 depends_on = None
 

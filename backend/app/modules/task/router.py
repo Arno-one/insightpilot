@@ -1,11 +1,12 @@
+from typing import Annotated
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import text
 
 from app.core.database import get_db
-from app.core.queue import get_default_queue
+from app.shared.outbox import schedule_completion
 from app.modules.auth.dependencies import require_permission
 from app.modules.task.schemas import (
     BatchAssignTaskRequest,
@@ -112,7 +113,7 @@ def _load_task_for_update(db: Session, current_user: dict, task_id: str) -> dict
              AND a.approval_id = t.approval_id
             WHERE {where_sql}
               AND t.task_id = :task_id
-            LIMIT 1
+            LIMIT 1 FOR UPDATE
             """
         ),
         params,
@@ -236,35 +237,6 @@ def _update_risk_snapshot_status(db: Session, tenant_id: str, risk_snapshot_id: 
     )
 
 
-def _trigger_post_completion_jobs(current_user: dict, task: dict) -> dict:
-    """任务完成后异步触发单客户风险重算和日报刷新，但不让队列故障阻塞主流程。"""
-    try:
-        queue = get_default_queue()
-        risk_job = queue.enqueue(
-            "app.workers.risk_jobs.run_risk_scan",
-            current_user["tenant_id"],
-            current_user["user_id"],
-            task["customer_id"],
-            job_timeout=600,
-        )
-        report_job = queue.enqueue(
-            "app.workers.report_jobs.generate_daily_report",
-            current_user["tenant_id"],
-            current_user["user_id"],
-            job_timeout=600,
-        )
-        return {
-            "enqueue_status": "submitted",
-            "risk_scan_job_id": risk_job.id,
-            "daily_report_job_id": report_job.id,
-        }
-    except Exception as exc:
-        return {
-            "enqueue_status": "failed",
-            "error_message": str(exc),
-        }
-
-
 def _apply_task_status_update(
     db: Session,
     current_user: dict,
@@ -291,7 +263,7 @@ def _apply_task_status_update(
     if data.status == "completed":
         follow_up_id = _create_follow_up_from_task(db, current_user, task, data, happened_at=now)
         completed_at = now
-        post_completion_jobs = _trigger_post_completion_jobs(current_user, task)
+        post_completion_jobs = schedule_completion(db, current_user, task)
 
     db.execute(
         text(
@@ -328,10 +300,7 @@ def _apply_task_status_update(
         "cancelled": "任务已取消",
     }[data.status]
     if data.status == "completed" and post_completion_jobs:
-        if post_completion_jobs["enqueue_status"] == "submitted":
-            action_note = "任务已完成，已回写跟进记录，并已触发风险重算与日报刷新"
-        else:
-            action_note = "任务已完成，已回写跟进记录，但后续风险/日报异步任务提交失败"
+        action_note = "任务已完成，风险重算和日报刷新已登记，等待后台处理"
     log_workflow_event(
         db,
         tenant_id=current_user["tenant_id"],
@@ -422,6 +391,8 @@ def list_tasks(
     priority: str | None = None,
     assignee_keyword: str | None = None,
     overdue_only: bool | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 100,
     current_user: dict = Depends(require_permission("task:read:self")),
     db: Session = Depends(get_db),
 ):
@@ -434,6 +405,8 @@ def list_tasks(
         "priority": priority,
         "assignee_keyword": f"%{assignee_keyword}%" if assignee_keyword else None,
     }
+    # 使用唯一主键打破时间并列，防止相邻分页重复。
+    params.update(size=page_size + 1, start=(page - 1) * page_size)
     where_sql = _task_scope_where(current_user)
     filters: list[str] = []
     if customer_id:
@@ -466,13 +439,14 @@ def list_tasks(
              AND assignee.user_id = t.assignee_user_id
             WHERE {where_sql}
               {' '.join(filters)}
-            ORDER BY t.due_at ASC, t.created_at DESC
-            LIMIT 100
+            ORDER BY t.due_at ASC, t.created_at DESC, t.id DESC
+            LIMIT :size OFFSET :start
             """
         ),
         params,
     ).mappings().all()
-    return success(list(rows), "查询成功", total=len(rows))
+    return {**success(list(rows[:page_size]), "查询成功", total=min(page_size, len(rows))),
+            "has_more": len(rows) > page_size}
 
 
 @router.get("/assignees")

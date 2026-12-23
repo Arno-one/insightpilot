@@ -1,4 +1,4 @@
-USE insightpilot;
+-- 使用调用方明确选择的演示库，禁止切换到其他数据库。
 
 INSERT IGNORE INTO tenant (tenant_id, tenant_name, status)
 VALUES ('demo_tenant', 'InsightPilot 演示公司', 1);

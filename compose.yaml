@@ -1,0 +1,99 @@
+# 演示环境仅监听本机，使用独立命名卷。
+name: insightpilot-demo
+x-api: &api
+  pull_policy: never
+  image: insightpilot-api:${PILOT_TAG:-local}
+  restart: unless-stopped
+  environment:
+    MYSQL_HOST: mysql
+    MYSQL_USER: pilot
+    MYSQL_DATABASE: pilot_demo
+    MYSQL_PASSWORD: local-demo
+    REDIS_HOST: redis
+    AUTH_SECRET_KEY: local-demo-only-do-not-use-in-production
+    RAG_ENABLED: ${DEMO_RAG:-false}
+    MILVUS_URI: http://milvus:19530
+    USE_REAL_EMBEDDING: "false"
+    RAG_DOCS_DIR: /srv/docs/insightpilot_rag_docs
+    LLM_ROUTES:
+    LLM_PRICES:
+    TENANT_DAILY_TOKENS: ${TENANT_DAILY_TOKENS:-0}
+    USER_DAILY_TOKENS: ${USER_DAILY_TOKENS:-0}
+    LLM_TIMEOUT: ${LLM_TIMEOUT:-25}
+    LLM_MAX_OUTPUT: ${LLM_MAX_OUTPUT:-1500}
+    LLM_INPUT_CHARS: ${LLM_INPUT_CHARS:-16000}
+    DASHBOARD_CACHE_SECONDS: ${DASHBOARD_CACHE_SECONDS:-5}
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: local-demo-root
+      MYSQL_DATABASE: pilot_demo
+      MYSQL_USER: pilot
+      MYSQL_PASSWORD: local-demo
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysql", "-h127.0.0.1", "-upilot", "-plocal-demo", "pilot_demo", "-e", "SELECT 1"]
+      interval: 4s
+      timeout: 4s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+  milvus:
+    profiles: ["rag"]
+    image: milvusdb/milvus:v2.6.8
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      COMMON_STORAGETYPE: local
+    volumes: [milvus-data:/var/lib/milvus]
+  migrate:
+    <<: *api
+    build: {context: ., dockerfile: backend/Dockerfile}
+    pull_policy: build
+    restart: "no"
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    command: python -m scripts.bootstrap --demo
+  api:
+    <<: *api
+    ports: ["127.0.0.1:8088:8088"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health')"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  worker:
+    <<: *api
+    command: python worker.py
+  dispatcher:
+    <<: *api
+    command: python outbox_worker.py
+  scheduler:
+    <<: *api
+    command: python scheduler_worker.py
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8088
+        NEXT_PUBLIC_DEMO: "true"
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  mysql-data:
+  redis-data:
+  milvus-data:

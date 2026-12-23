@@ -1,0 +1,77 @@
+# 生产模板使用独立受管数据库、Redis 和 Milvus。
+name: insightpilot-prod
+x-api: &api
+  pull_policy: never
+  image: insightpilot-api:${PILOT_TAG:-local}
+  restart: unless-stopped
+  environment:
+    APP_ENV: production
+    SCHEDULER_TENANT: ${SCHEDULER_TENANT:?请设置调度租户}
+    SCHEDULER_RISK_USER: ${SCHEDULER_RISK_USER:?请设置风险扫描账号 ID}
+    SCHEDULER_REPORT_USER: ${SCHEDULER_REPORT_USER:?请设置日报账号 ID}
+    MYSQL_HOST: ${MYSQL_HOST:?请填写数据库地址}
+    MYSQL_PORT: ${MYSQL_PORT:-3306}
+    MYSQL_DATABASE: ${MYSQL_DATABASE:?请填写数据库名}
+    MYSQL_USER: ${MYSQL_USER:?请填写数据库账号}
+    MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请填写数据库密码}
+    MYSQL_READONLY_USER: ${MYSQL_READONLY_USER:?请配置独立只读账号}
+    MYSQL_READONLY_PASSWORD: ${MYSQL_READONLY_PASSWORD:?请配置只读密码}
+    REDIS_HOST: ${REDIS_HOST:?请配置队列地址}
+    REDIS_PORT: ${REDIS_PORT:-6379}
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?请配置队列密码}
+    AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:?请配置签名密钥}
+    MILVUS_URI: ${MILVUS_URI:?请配置 Milvus}
+    RAG_ENABLED: "true"
+    USE_REAL_EMBEDDING: "true"
+    DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?请配置模型}
+    DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:?请配置向量服务}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_AUTH_CODE: ${SMTP_AUTH_CODE:-}
+    SENDER_EMAIL: ${SENDER_EMAIL:-}
+    RAG_DOCS_DIR: /srv/docs/insightpilot_rag_docs
+    LLM_ROUTES:
+    LLM_PRICES:
+    TENANT_DAILY_TOKENS: ${TENANT_DAILY_TOKENS:-0}
+    USER_DAILY_TOKENS: ${USER_DAILY_TOKENS:-0}
+    LLM_TIMEOUT: ${LLM_TIMEOUT:-25}
+    LLM_MAX_OUTPUT: ${LLM_MAX_OUTPUT:-1500}
+    LLM_INPUT_CHARS: ${LLM_INPUT_CHARS:-16000}
+    DASHBOARD_CACHE_SECONDS: ${DASHBOARD_CACHE_SECONDS:-5}
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+services:
+
+  migrate:
+    <<: *api
+    build: {context: ., dockerfile: backend/Dockerfile}
+    pull_policy: build
+    restart: "no"
+    depends_on: {}
+    command: python -m scripts.bootstrap
+  api:
+    <<: *api
+    ports: ["127.0.0.1:8088:8088"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health')"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  worker:
+    <<: *api
+    command: python worker.py
+  dispatcher:
+    <<: *api
+    command: python outbox_worker.py
+  scheduler:
+    <<: *api
+    command: python scheduler_worker.py
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:?请配置浏览器可访问的 API 地址}
+        NEXT_PUBLIC_DEMO: "false"
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}

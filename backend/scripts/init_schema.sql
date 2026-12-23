@@ -1,3 +1,4 @@
+-- 历史快照，不再用于新部署。请在 backend 运行 python -m scripts.bootstrap。
 CREATE DATABASE IF NOT EXISTS insightpilot DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE insightpilot;
 

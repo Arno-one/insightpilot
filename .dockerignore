@@ -1,0 +1,13 @@
+# 仅复制构建所需内容，排除本机数据、配置和测试缓存。
+**
+!backend/
+!backend/**
+!docs/
+!docs/insightpilot_rag_docs/
+!docs/insightpilot_rag_docs/**
+**/.env*
+**/__pycache__/
+**/.pytest_cache/
+**/*.db
+**/logs/
+**/*.log

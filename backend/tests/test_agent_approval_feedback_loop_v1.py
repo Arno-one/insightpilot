@@ -379,6 +379,8 @@ def _cleanup_agent_run_feedback_fixture(tenant_id: str, run_id: str, customer_id
 
 
 def test_agent_run_feedback_loop_updates_output_and_status(monkeypatch):
+    # 显式模拟 SMTP 就绪，避免开发机配置改变预期渠道。
+    monkeypatch.setattr(email_service, "smtp_is_configured", lambda: True)
     monkeypatch.setattr(
         email_service,
         "send_task_assignment_email",
@@ -469,6 +471,8 @@ def test_agent_run_feedback_loop_updates_output_and_status(monkeypatch):
 
 
 def test_agent_run_detail_includes_action_run_recovery_payload(monkeypatch):
+    # 显式模拟 SMTP 就绪，避免开发机配置改变预期渠道。
+    monkeypatch.setattr(email_service, "smtp_is_configured", lambda: True)
     monkeypatch.setattr(
         email_service,
         "send_task_assignment_email",

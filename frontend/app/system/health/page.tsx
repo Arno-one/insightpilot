@@ -1,5 +1,7 @@
 "use client";
 
+import { Delivery } from "./Delivery";
+
 import { useEffect, useMemo, useState } from "react";
 
 import { EmptyCard, ErrorCard, LoadingCard } from "@/components/DataState";
@@ -397,13 +399,14 @@ export default function SystemHealthPage() {
         <div>
           <p className="eyebrow">Enterprise Health Console</p>
           <h1>系统健康总览</h1>
-          <p className="lead">把企业级硬化、部署风险和备份恢复边界收在同一张控制台里，只读展示，不执行自动修复或外部动作。</p>
+          <p className="lead">把企业级硬化、部署风险和备份恢复边界收在同一张控制台里，支持手动重投失败事件。</p>
         </div>
         <button className="button-secondary" onClick={loadHealthConsole} type="button">
           刷新状态
         </button>
       </section>
 
+      <Delivery />
       {error ? <ErrorCard message={error} detail="请确认当前账号具备 system:rbac:manage 权限，并检查后端系统管理接口状态。" /> : null}
       {loading ? <LoadingCard detail="正在同步企业级硬化、部署就绪和备份恢复报告。" /> : null}
       {!loading && !data && !error ? <EmptyCard text="暂无系统健康数据。" detail="请先完成后端硬化报告初始化。" /> : null}

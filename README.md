@@ -18,144 +18,51 @@ InsightPilot 是一个面向中小企业销售经营场景的 AI Enterprise Agen
 
 - 后端：FastAPI、SQLAlchemy、Alembic、Pydantic、MySQL。
 - Agent：LangGraph、自研 MCP Gateway、内部工具注册表。
-- RAG：Milvus、DashScope Embedding、DeepSeek、Sentence Transformers。
+- RAG：Milvus、DashScope Embedding、DeepSeek、双字组重排。
 - 异步与调度：Redis、RQ、APScheduler。
 - 前端：Next.js、React、TypeScript。
 
-## 目录结构
+## 本地演示
 
-```text
-backend/                 FastAPI 后端、Alembic 迁移、Worker、初始化脚本
-frontend/                Next.js 前端
-docs/                    产品、架构、验收、测试和迭代文档
-requirements.txt         根目录 Python 依赖清单
-.env.examplate           根目录环境变量示例
+安装带 Compose v2 的 Docker，在仓库根目录运行以下命令。构建阶段需要访问镜像仓库、PyPI 和 npm。
+
+```sh
+docker compose build migrate web
+docker compose up -d --wait --wait-timeout 180
+docker compose ps -a
 ```
 
-## 环境要求
+打开 [登录页](http://127.0.0.1:3000/login)，选择主管席位查看驾驶舱、审批建议和销售任务。切换到系统管理席位，在系统健康页查看任务投递和模型消耗。[后端健康检查](http://127.0.0.1:8088/health) 可单独访问。演示账号仅供本机使用。
 
-- Python 3.10+。
-- Node.js 20+。
-- MySQL 8.x。
-- Redis 6+。
-- 可选：Milvus，用于真实向量检索；不开启真实 Embedding 时可先用降级模式跑通基础流程。
+`migrate` 执行成功后退出属于正常现象。MySQL 和 Redis 使用独立命名卷。`docker compose down` 停止服务并保留数据。排障时运行 `docker compose logs --tail 100 migrate api dispatcher worker`。
 
-## 后端启动
+默认演示不开启外部模型、邮件和向量检索。需要测试 Milvus 连通性时，在根目录 `.env` 设置 `DEMO_RAG=true`，再执行 `docker compose --profile rag up -d`。等待 Milvus 就绪并导入知识文档。演示使用确定性向量，仅用于验证流程。
 
-```powershell
-cd D:\insightpilot
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
+## 原生启动
 
-复制并修改环境变量：
+使用 Python 3.12、MySQL 8.4、Redis 7 和 Node.js 22 或 24。先创建空库 `pilot_demo` 并授予专用账号该库的建表和读写权限。复制 `.env.example` 为根目录 `.env`，填写连接参数和随机 `AUTH_SECRET_KEY`。已有 `backend/.env` 时请核对同名配置。以下命令在已激活的虚拟环境执行。
 
-```powershell
-Copy-Item .env.examplate .env
-```
-
-初始化数据库：
-
-```powershell
-mysql -h localhost -P 3306 -u root -p insightpilot < backend/scripts/init_schema.sql
-mysql -h localhost -P 3306 -u root -p insightpilot < backend/scripts/seed_demo_data.sql
-```
-
-启动 API：
-
-```powershell
+```sh
 cd backend
-$env:PYTHONPATH = (Get-Location).Path
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8088 --reload
+python -m pip install -r requirements.txt
+python -m scripts.bootstrap --demo
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8088
 ```
 
-启动 RQ Worker：
+在 `backend` 下另开两个终端，分别运行 `python worker.py` 和 `python outbox_worker.py`。需要每天自动生成风险和日报时，单独运行一个 `python scheduler_worker.py` 实例。
 
-```powershell
-cd backend
-$env:PYTHONPATH = (Get-Location).Path
-python worker.py
+在 `frontend/.env.local` 设置 `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8088` 和 `NEXT_PUBLIC_DEMO=true`。进入 `frontend` 执行 `npm ci` 和 `npm run build`，再执行 `npm start -- --hostname 127.0.0.1`。
+
+## 数据升级和生产部署
+
+已有数据库先备份，并在副本验证 `python -m scripts.bootstrap`。Alembic 是统一建表和升级入口。历史 `init_schema.sql` 仅供查阅。`--demo` 只适用于指定前缀的独立演示库或测试库，禁止对业务库导入种子数据。
+
+复制 `.env.production.example` 为 `.env.production`，配置外部 MySQL、独立只读账号、Redis、Milvus、模型凭据、调度身份及浏览器可访问的 API 地址。生产模板关闭演示入口，首次部署需自行配置租户和用户。先验证配置再构建，服务默认仅绑定本机，由反向代理提供 HTTPS。
+
+```sh
+docker compose --env-file .env.production -f compose.production.yaml config --quiet
+docker compose --env-file .env.production -f compose.production.yaml build migrate web
+docker compose --env-file .env.production -f compose.production.yaml up -d --wait
 ```
 
-启动定时任务进程：
-
-```powershell
-cd backend
-$env:PYTHONPATH = (Get-Location).Path
-python scheduler_worker.py
-```
-
-## 前端启动
-
-```powershell
-cd D:\insightpilot\frontend
-npm install
-npm.cmd run dev -- --hostname 127.0.0.1 --port 3000
-```
-
-默认前端会访问 `http://localhost:8088`。如需修改后端地址，在 `frontend/.env.local` 中配置：
-
-```text
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8088
-```
-
-## 常用验证
-
-后端语法检查：
-
-```powershell
-cd D:\insightpilot
-python -m compileall backend/app -q
-```
-
-后端测试：
-
-```powershell
-cd D:\insightpilot\backend
-$env:PYTHONPATH = (Get-Location).Path
-python -m pytest tests -q
-```
-
-前端构建验证：
-
-```powershell
-cd D:\insightpilot\frontend
-npm.cmd run build:verify
-```
-
-部署就绪检查：
-
-```powershell
-cd D:\insightpilot\backend
-$env:PYTHONPATH = (Get-Location).Path
-python scripts/verify_deployment_readiness.py
-```
-
-## 演示账号
-
-```text
-admin   / Admin@123456
-owner   / Owner@123456
-manager / Manager@123456
-sales01 / Sales@123456
-sales02 / Sales@123456
-sales03 / Sales@123456
-```
-
-## 环境变量说明
-
-- MySQL：`MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_DATABASE`。
-- 只读问数账号：`MYSQL_READONLY_USER`、`MYSQL_READONLY_PASSWORD`，生产环境建议单独配置。
-- Redis / RQ：`REDIS_HOST`、`REDIS_PORT`、`REDIS_DB`、`REDIS_PASSWORD`。
-- 鉴权：`AUTH_SECRET_KEY`、`AUTH_TOKEN_EXPIRE_MINUTES`、`AUTH_PBKDF2_ITERATIONS`。
-- LLM / NL2SQL：`DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL`、`NL2SQL_MODEL`。
-- RAG：`DASHSCOPE_API_KEY`、`ALIYUN_API_KEY`、`MILVUS_URI`、`MILVUS_DB_NAME`、`RAG_*`。
-- 邮件：`SMTP_HOST`、`SMTP_PORT`、`SENDER_EMAIL`、`SMTP_AUTH_CODE`、`SMTP_*`。
-- 前端：`NEXT_PUBLIC_API_BASE_URL`、`NEXT_DIST_DIR`。
-
-## 安全提醒
-
-- 不要提交真实 `.env`、数据库密码、SMTP 授权码和模型 API Key。
-- 生产环境必须替换 `AUTH_SECRET_KEY`，并为 NL2SQL 配置只读数据库账号。
-- 执行 AI 动作前应保持人工审批链路开启，避免自动化动作直接影响真实客户。
+详见[工程化与验收](docs/工程化与验收.md)，包含架构图、异常恢复、测试隔离、评测口径和性能复现步骤。

@@ -5,6 +5,7 @@ export type ApiResponse<T> = {
   msg: string;
   data: T;
   total?: number | null;
+  has_more?: boolean;
 };
 
 export type CurrentUser = {

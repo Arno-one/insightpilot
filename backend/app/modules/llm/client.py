@@ -6,7 +6,8 @@ from typing import Type
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
-from app.modules.llm.usage import estimate_llm_cost, extract_token_usage, record_llm_call
+from app.modules.llm import policy
+from app.modules.llm.usage import extract_token_usage, record_llm_call
 
 logger = logging.getLogger(__name__)
 
@@ -140,15 +141,16 @@ def structured_complete(
         logger.warning("未配置 DEEPSEEK_API_KEY，跳过 LLM 调用")
         return None
 
-    model_name = "deepseek-chat"
+    tenant_id, user_id = policy.resolve_user(tenant_id, user_id)
+    model_name = policy.model_for(source or schema.__name__)
     started = time.perf_counter()
     log_source = source or schema.__name__
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     try:
         from openai import OpenAI
 
-        client = OpenAI(api_key=settings.deepseek_api_key, base_url=settings.deepseek_base_url)
-        response = client.chat.completions.create(
+        client = OpenAI(api_key=settings.deepseek_api_key, base_url=settings.deepseek_base_url, timeout=settings.llm_timeout, max_retries=0)
+        response = policy.request(client, tenant_id, user_id,
             model=model_name,
             temperature=0.2,
             messages=[
@@ -160,7 +162,7 @@ def structured_complete(
                         f"JSON 格式如下：\n{_json_schema_instruction(schema)}"
                     ),
                 },
-                {"role": "user", "content": user_message},
+                {"role": "user", "content": policy.compact(user_message)},
             ],
         )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -168,10 +170,7 @@ def structured_complete(
         raw = response.choices[0].message.content or ""
         data = json.loads(_strip_code_fence(raw))
         parsed = schema.model_validate(data)
-        estimated_cost = estimate_llm_cost(
-            prompt_tokens=usage["prompt_tokens"],
-            completion_tokens=usage["completion_tokens"],
-        )
+        estimated_cost = policy.price(model_name, usage)
         record_llm_call(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -193,15 +192,12 @@ def structured_complete(
             model=model_name,
             status="failed",
             latency_ms=elapsed_ms,
-            estimated_cost=estimate_llm_cost(
-                prompt_tokens=usage["prompt_tokens"],
-                completion_tokens=usage["completion_tokens"],
-            ),
-            error_message=str(exc)[:1000],
+            estimated_cost=policy.price(model_name, usage),
+            error_message=type(exc).__name__,
             metadata_json=metadata_json,
             **usage,
         )
-        logger.warning("LLM 结构化调用失败，自动降级: %s", exc)
+        logger.warning("LLM 结构化调用失败，自动降级: %s", type(exc).__name__)
         return None
 
 

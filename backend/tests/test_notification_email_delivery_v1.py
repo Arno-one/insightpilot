@@ -185,6 +185,8 @@ def _ensure_task_and_approval_records(tenant_id: str, approval: dict[str, str], 
 
 
 def test_create_task_assignment_notification_prefers_email(monkeypatch):
+    # 发送函数已模拟，显式开启邮件路径，不依赖本机凭据。
+    monkeypatch.setattr(email_service, "smtp_is_configured", lambda: True)
     _ensure_notification_tables_exist()
     tenant_id, approval, task, customer_id = _build_fixture()
     _ensure_task_and_approval_records(tenant_id, approval, task)
@@ -246,6 +248,8 @@ def test_create_task_assignment_notification_prefers_email(monkeypatch):
 
 
 def test_create_task_assignment_notification_falls_back_to_internal(monkeypatch):
+    # 发送函数已模拟，显式开启邮件路径，不依赖本机凭据。
+    monkeypatch.setattr(email_service, "smtp_is_configured", lambda: True)
     _ensure_notification_tables_exist()
     tenant_id, approval, task, customer_id = _build_fixture()
     _ensure_task_and_approval_records(tenant_id, approval, task)
@@ -309,6 +313,8 @@ def test_create_task_assignment_notification_falls_back_to_internal(monkeypatch)
 
 
 def test_retry_notification_delivery_succeeds_after_fallback(monkeypatch):
+    # 发送函数已模拟，显式开启邮件路径，不依赖本机凭据。
+    monkeypatch.setattr(email_service, "smtp_is_configured", lambda: True)
     _ensure_notification_tables_exist()
     tenant_id, approval, task, customer_id = _build_fixture()
     _ensure_task_and_approval_records(tenant_id, approval, task)
@@ -381,6 +387,8 @@ def test_retry_notification_delivery_succeeds_after_fallback(monkeypatch):
 
 
 def test_notification_router_supports_failed_list_and_retry(monkeypatch):
+    # 发送函数已模拟，显式开启邮件路径，不依赖本机凭据。
+    monkeypatch.setattr(email_service, "smtp_is_configured", lambda: True)
     _ensure_notification_tables_exist()
     tenant_id, approval, task, customer_id = _build_fixture()
     _ensure_task_and_approval_records(tenant_id, approval, task)

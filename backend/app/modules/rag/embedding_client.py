@@ -40,8 +40,13 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
                 vectors.extend(item["embedding"] for item in resp.output["embeddings"])
             return vectors
         except Exception as exc:
+            # 禁止把模拟向量混入生产索引或在线评测结果。
+            if settings.app_env == "production" or settings.strict_embedding:
+                raise RuntimeError("真实向量服务调用失败") from exc
             logger.warning("真实 Embedding 不可用，降级为确定性向量: %s", exc)
 
+    if settings.strict_embedding or (settings.app_env == "production" and settings.use_real_embedding):
+        raise RuntimeError("缺少真实向量服务配置")
     return [_deterministic_vector(text) for text in texts]
 
 
