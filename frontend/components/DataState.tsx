@@ -1,3 +1,4 @@
+import { CircleAlert, Inbox, LoaderCircle } from "lucide-react";
 import { ReactNode } from "react";
 
 type StateCardProps = {
@@ -13,7 +14,7 @@ function StateCard({ title, text, tone, detail, action }: StateCardProps) {
   return (
     <section className={`state-card state-card-${tone}`}>
       <div className="state-badge" aria-hidden="true">
-        {tone === "loading" ? "..." : tone === "error" ? "!!" : "//"}
+        {tone === "loading" ? <LoaderCircle /> : tone === "error" ? <CircleAlert /> : <Inbox />}
       </div>
       <div className="state-copy">
         <p className="eyebrow">{title}</p>

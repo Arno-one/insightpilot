@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Suspense, useRef, useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import { EmptyCard, ErrorCard, LoadingCard } from "@/components/DataState";
 import { AppShell } from "@/components/layout/AppShell";
@@ -100,6 +100,7 @@ function CustomerWorkbenchContent() {
   const selectedFromQuery = searchParams.get("customerId") || "";
   const [customers, setCustomers] = useState<CustomerListItem[]>([]);
   const [sessionHistory, setSessionHistory] = useState<RiskChatHistoryItem[]>([]);
+  const preview = useRef<HTMLDialogElement>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState(selectedFromQuery);
   const [customerLoading, setCustomerLoading] = useState(true);
   const [sessionLoading, setSessionLoading] = useState(false);
@@ -372,6 +373,19 @@ function CustomerWorkbenchContent() {
                     </p>
                   </div>
                   <div className="page-actions">
+                    {/* 原生对话框支持键盘关闭与焦点恢复，保留完整详情入口。 */}
+                    <button className="button-secondary" onClick={() => preview.current?.showModal()}>客户速览</button>
+                    <dialog className="customer-sheet" ref={preview} aria-label="客户速览">
+                      <button className="ghost-button" onClick={() => preview.current?.close()}>关闭</button>
+                      <h2>{selectedCustomer?.customer_name || selectedCustomerId}</h2>
+                      <dl>
+                        <dt>负责人</dt><dd>{selectedCustomer?.owner_user_name || "未分配"}</dd>
+                        <dt>客户等级</dt><dd>{selectedCustomer?.customer_level || "暂无"}</dd>
+                        <dt>上次跟进</dt><dd>{formatDateTime(selectedCustomer?.last_follow_up_at || null)}</dd>
+                        <dt>下次跟进</dt><dd>{formatDateTime(selectedCustomer?.next_follow_up_at || null)}</dd>
+                      </dl>
+                      <Link className="button" href={`/customers/${selectedCustomerId}`}>打开完整档案</Link>
+                    </dialog>
                     <Link className="button-secondary" href={`/customers/${selectedCustomerId}`}>
                       查看客户详情
                     </Link>

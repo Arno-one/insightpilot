@@ -1,5 +1,6 @@
 "use client";
 
+import { Aurora, Brand, ThemeButton } from "@/components/layout/Appearance";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
@@ -36,44 +37,12 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="login-page">
-      <section className="auth-shell">
-        <article className="auth-hero">
-          <div className="auth-copy">
-            <p className="eyebrow">Sales War Room</p>
-            <h1 className="login-title">让经营动作不再埋在 CRM 的安静角落。</h1>
-            <p className="lead">
-              InsightPilot 会把报价后沉默、竞品介入、长期未跟进等弱信号拉到台前，再通过审批、任务与日报把建议推到执行闭环。
-            </p>
-          </div>
-
-          <div className="auth-points">
-            <div className="auth-point">
-              <strong>风险信号前置</strong>
-              <span>把“看起来没问题”的客户提前识别出来，不等商机冷掉才回头补救。</span>
-            </div>
-            <div className="auth-point">
-              <strong>AI 建议有人把关</strong>
-              <span>所有 AI 动作先进入主管审批，再转成正式销售任务，兼顾效率和安全感。</span>
-            </div>
-            <div className="auth-point">
-              <strong>权限边界可随时调整</strong>
-              <span>新增 admin 席位后，角色权限和用户角色分配都可以在系统管理页直接开关，不需要再手改数据库。</span>
-            </div>
-            <div className="auth-point">
-              <strong>全链路可审计</strong>
-              <span>从风险判断、RAG 证据到 Agent 节点耗时，关键决策都有可追踪的执行链路。</span>
-            </div>
-          </div>
-        </article>
-
-        <section className="login-card">
-          <div>
-            <p className="eyebrow">Access Node</p>
-            <h2 className="section-title">登录 InsightPilot 指挥台</h2>
-            <p className="panel-copy">选择一个演示席位，快速进入经营驾驶舱、审批台、系统管理、Trace 审计和 RAG 评估页面。</p>
-          </div>
-
+    <main className="signin">
+      <header><Brand /><ThemeButton /></header>
+      <Aurora />
+      <section className="auth-card">
+          <h1>欢迎回来</h1>
+          <p>登录你的 InsightPilot 工作空间</p>
           <form className="login-form" onSubmit={handleSubmit}>
             <div className="login-field">
               <label htmlFor="username">账号</label>
@@ -91,14 +60,16 @@ export default function LoginPage() {
             </div>
             {error ? <p className="form-error">{error}</p> : null}
             <button className="button" disabled={submitting} type="submit">
-              {submitting ? "正在接入指挥台..." : "进入工作台"}
+              {submitting ? "正在登录…" : "进入工作台"}
             </button>
           </form>
 
-          <div className="credential-grid">
+          {/* 演示账号只填入表单，保留登录确认。 */}
+          <small>快速选择演示账号</small>
+          <div className="demo-accounts">
             {demoAccounts.map((account) => (
               <button
-                className="credential-card"
+                title={account.note} aria-pressed={username === account.username}
                 key={account.username}
                 onClick={() => {
                   setUsername(account.username);
@@ -106,15 +77,10 @@ export default function LoginPage() {
                 }}
                 type="button"
               >
-                <div>
-                  <strong>{account.label}</strong>
-                  <span>{account.note}</span>
-                </div>
-                <small>{account.username}</small>
+                {account.label.replace("席位", "")}
               </button>
             ))}
           </div>
-        </section>
       </section>
     </main>
   );

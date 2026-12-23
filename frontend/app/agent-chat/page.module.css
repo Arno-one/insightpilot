@@ -8,7 +8,7 @@
 .sidebar,
 .context {
   position: sticky;
-  top: 26px;
+  top: 84px;
 }
 
 .field {
@@ -35,14 +35,14 @@
   border-radius: var(--radius-md);
   color: var(--text);
   text-align: left;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--fill);
   cursor: pointer;
 }
 
 .sessionItem:hover,
 .sessionItemActive {
-  border-color: rgba(57, 208, 255, 0.42);
-  background: rgba(57, 208, 255, 0.1);
+  border-color: rgba(0, 113, 227, 0.42);
+  background: rgba(0, 113, 227, 0.1);
 }
 
 .sessionItem span,
@@ -56,7 +56,7 @@
   padding: 4px 8px;
   border: 1px solid rgba(255, 200, 87, 0.26);
   border-radius: 999px;
-  color: #ffe7a1;
+  color: var(--warning);
   font-size: 11px;
   font-style: normal;
   font-weight: 800;
@@ -65,7 +65,7 @@
 
 .sessionRecoveryFailed {
   border-color: rgba(255, 104, 104, 0.38);
-  color: #ffc7c7;
+  color: var(--danger);
   background: rgba(255, 104, 104, 0.09);
 }
 
@@ -73,7 +73,7 @@
   display: grid;
   gap: 18px;
   min-width: 0;
-  min-height: 760px;
+  min-height: 0;
 }
 
 .messageList {
@@ -81,7 +81,7 @@
   align-content: start;
   gap: 14px;
   min-width: 0;
-  min-height: min(620px, calc(100vh - 360px));
+  min-height: clamp(220px, 33vh, 440px);
   overflow-y: auto;
 }
 
@@ -93,7 +93,7 @@
   padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--fill);
   overflow: hidden;
 }
 
@@ -169,7 +169,7 @@
 
 .recoveryEventLinks a {
   max-width: 100%;
-  color: #ffe7a1;
+  color: var(--warning);
   font-size: 12px;
   font-weight: 800;
   text-decoration: none;
@@ -184,7 +184,7 @@
   width: fit-content;
   padding: 0;
   border: 0;
-  color: #ffe7a1;
+  color: var(--warning);
   font-size: 12px;
   font-weight: 800;
   text-decoration: none;
@@ -204,13 +204,13 @@
   max-width: 100%;
   min-height: 28px;
   padding: 4px 10px;
-  border: 1px solid rgba(57, 208, 255, 0.3);
+  border: 1px solid rgba(0, 113, 227, 0.3);
   border-radius: 999px;
-  color: #c6f3ff;
+  color: var(--accent);
   font-size: 12px;
   font-weight: 800;
   text-decoration: none;
-  background: rgba(57, 208, 255, 0.08);
+  background: rgba(0, 113, 227, 0.08);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -218,8 +218,8 @@
 
 .traceLink:hover,
 .runtimeTraceLink:hover {
-  border-color: rgba(57, 208, 255, 0.58);
-  background: rgba(57, 208, 255, 0.14);
+  border-color: rgba(0, 113, 227, 0.58);
+  background: rgba(0, 113, 227, 0.14);
 }
 
 .runtimeTraceLink {
@@ -259,7 +259,7 @@
 
 .recoveryStatusLinks a {
   max-width: 100%;
-  color: #ffe7a1;
+  color: var(--warning);
   font-size: 12px;
   font-weight: 800;
   text-decoration: none;
@@ -304,7 +304,7 @@
   height: 100%;
   padding: 22px;
   border-left: 1px solid var(--line);
-  background: #07111f;
+  background: var(--bg-panel);
   box-shadow: -18px 0 48px rgba(0, 0, 0, 0.32);
   overflow-y: auto;
 }
@@ -336,7 +336,7 @@
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--fill);
 }
 
 .drawerGrid span {
@@ -437,7 +437,7 @@
   gap: 3px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.12);
+  background: var(--fill);
 }
 
 .recoveryItem strong {
@@ -461,7 +461,7 @@
   padding: 5px 11px;
   border: 1px solid rgba(255, 200, 87, 0.36);
   border-radius: 999px;
-  color: #ffe7a1;
+  color: var(--warning);
   font-size: 12px;
   font-weight: 800;
   text-decoration: none;
@@ -485,9 +485,9 @@
   margin-top: 4px;
   min-width: 0;
   padding: 10px;
-  border: 1px solid rgba(57, 208, 255, 0.22);
+  border: 1px solid rgba(0, 113, 227, 0.22);
   border-radius: var(--radius-md);
-  background: rgba(57, 208, 255, 0.07);
+  background: rgba(0, 113, 227, 0.07);
 }
 
 .runtimePlanner strong {
@@ -513,10 +513,10 @@
 .runtimePlannerSteps em {
   max-width: 100%;
   padding: 4px 8px;
-  border: 1px solid rgba(57, 208, 255, 0.2);
+  border: 1px solid rgba(0, 113, 227, 0.2);
   border-radius: 999px;
   font-style: normal;
-  background: rgba(0, 0, 0, 0.12);
+  background: var(--fill);
 }
 
 .nl2sqlArtifact {
@@ -576,14 +576,14 @@
   padding: 10px 12px;
   border: 1px solid rgba(255, 108, 108, 0.28);
   border-radius: 8px;
-  color: #ffb8b8 !important;
+  color: var(--danger) !important;
   background: rgba(255, 108, 108, 0.08);
 }
 
 .sqlDetails {
   border: 1px solid rgba(151, 184, 210, 0.18);
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--fill);
   overflow: hidden;
 }
 
@@ -607,7 +607,7 @@
 .sqlDetails pre {
   padding: 12px;
   border-top: 1px solid rgba(151, 184, 210, 0.14);
-  color: #c6f3ff;
+  color: var(--accent);
 }
 
 .resultPreview {
@@ -615,7 +615,7 @@
   border: 1px solid rgba(151, 184, 210, 0.18);
   border-radius: 8px;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--fill);
 }
 
 .artifactFooter {
@@ -632,8 +632,8 @@
 
 .messageUser {
   justify-self: end;
-  border-color: rgba(57, 208, 255, 0.28);
-  background: rgba(57, 208, 255, 0.08);
+  border-color: rgba(0, 113, 227, 0.28);
+  background: rgba(0, 113, 227, 0.08);
 }
 
 .messageAssistant {
@@ -645,6 +645,15 @@
 .messageEmpty {
   max-width: 100%;
   justify-self: stretch;
+  padding: 36px 14px;
+  justify-items: center;
+  background: radial-gradient(ellipse at 50% 0%, #9e77ff18, transparent 75%);
+  border: none;
+}
+
+.messageEmpty strong {
+  font-size: 26px;
+  margin-bottom: 12px;
 }
 
 .composer {
@@ -667,7 +676,7 @@
   padding: 16px;
   border: 1px solid rgba(151, 184, 210, 0.18);
   border-radius: var(--radius-md);
-  background: rgba(0, 0, 0, 0.14);
+  background: var(--fill);
 }
 
 .runtimeDockHeader {
@@ -696,7 +705,7 @@
   padding: 12px;
   border: 1px solid rgba(151, 184, 210, 0.16);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--fill);
 }
 
 .runtimeCard strong {
@@ -721,7 +730,7 @@
   }
 
   .messageList {
-    min-height: 520px;
+    min-height: 220px;
   }
 }
 

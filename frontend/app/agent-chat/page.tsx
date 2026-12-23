@@ -933,8 +933,8 @@ function AgentChatContent() {
       <section className="page-heading">
         <div>
           <p className="eyebrow">Unified Agent Runtime</p>
-          <h1>统一 Agent 对话</h1>
-          <p className="lead">从一个入口发起客户、风险、报告和数据问题；当前版本已接入 Risk Agent 和 NL2SQL 数据查询。</p>
+          <h1 className="ai-title">AI 助手</h1>
+          <p className="lead">选择客户分析风险，或直接用自然语言查询经营数据。</p>
         </div>
         <div className="page-actions">
           <button className="button-secondary" type="button" onClick={createSession} disabled={sending}>
@@ -1007,7 +1007,7 @@ function AgentChatContent() {
                   </button>
                 ))
               ) : (
-                <EmptyCard text="还没有统一会话" detail="选择客户后新建会话，就可以从统一入口和 Risk Agent 连续协作。" />
+                <EmptyCard text="暂无会话" detail="新建会话后，可以在这里继续查看历史消息。" />
               )}
             </div>
           </aside>
@@ -1063,8 +1063,12 @@ function AgentChatContent() {
                 })
               ) : (
                 <div className={`${styles.message} ${styles.messageEmpty}`}>
-                  <strong>还没有消息</strong>
-                  <p>可以问“这个客户为什么风险高”，也可以直接问“本月高风险客户有多少”。</p>
+                  <strong className="ai-title">今天想了解什么？</strong>
+                  {/* 点击示例只填入输入框，用户确认后再发送。 */}
+                  {["这个客户为什么风险高？", "本月高风险客户有多少？"].map(question => (
+                    <button key={question} className="ghost-button" disabled={sending}
+                      onClick={() => setDraft(question)}>{question}</button>
+                  ))}
                 </div>
               )}
             </div>

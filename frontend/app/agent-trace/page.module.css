@@ -165,7 +165,7 @@
 
 .actionRunId {
   margin: 0;
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--text-muted);
 }
 
 .actionRunStepList {
@@ -196,7 +196,7 @@
 
 .actionRunStepHeader p {
   margin: 0;
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--text-muted);
   line-height: 1.7;
 }
 
@@ -329,7 +329,7 @@
 .toolMetricHeader + p,
 .toolMetricCard p {
   margin: 0;
-  color: rgba(15, 23, 42, 0.68);
+  color: var(--text-muted);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -409,7 +409,7 @@
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--fill);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

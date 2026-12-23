@@ -1,7 +1,8 @@
 "use client";
 
-import { ChangeEvent, useMemo, useState } from "react";
+import { ChangeEvent, useRef, useMemo, useState } from "react";
 
+import { Download, UploadCloud, FileCheck2, ArrowRight, CheckCircle2 } from "lucide-react";
 import { EmptyCard, ErrorCard } from "@/components/DataState";
 import { AppShell } from "@/components/layout/AppShell";
 import { ThemedSelect } from "@/components/ui/ThemedSelect";
@@ -350,25 +351,32 @@ export default function ImportsPage() {
     [currentConfig]
   );
 
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0] || null;
+  // 拖放和文件选择共用校验逻辑，忽略已经被新选择替换的异步结果。
+  const selection = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  async function chooseFile(file?: File) {
+    if (!file || submitting) return;
+    const version = ++selection.current;
+    setFilePrecheck(null);
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setSelectedFile(null);
+      setError("请选择 CSV 格式的文件。");
+      return;
+    }
     setSelectedFile(file);
     setResult(null);
     setRetryRows([]);
     setMessage("");
 
-    if (!file) {
-      setFilePrecheck(null);
-      return;
-    }
-
     try {
       // 中文注释：预检只看表头，不占用后端接口，目的是让用户在点击导入前先看到缺什么、格式该怎么填。
       const parsed = parseCsvContent(await file.text());
+      if (version !== selection.current) return;
       const mappedHeaders = buildHeaderMapping(currentConfig, parsed.headers);
       setFilePrecheck(finalizeFilePrecheck(currentConfig, parsed.headers, mappedHeaders));
       setError("");
     } catch {
+      if (version !== selection.current) return;
       setFilePrecheck(null);
       setError("文件预检失败，请确认 CSV 编码和内容是否正常。");
     }
@@ -497,6 +505,7 @@ export default function ImportsPage() {
   }
 
   function handleEntityChange(entity: ImportEntity) {
+    selection.current++;
     setSelectedEntity(entity);
     setSelectedFile(null);
     setFilePrecheck(null);
@@ -529,42 +538,20 @@ export default function ImportsPage() {
 
   return (
     <AppShell>
-      <section className="command-panel">
-        <div className="page-actions">
-          {importConfigs.map((item) => (
-            <button
-              className={item.key === selectedEntity ? "button" : "button-secondary"}
-              key={item.key}
-              onClick={() => handleEntityChange(item.key)}
-              type="button"
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+      <section className="import-intro">
+        <div><h1>数据导入</h1><p>选择数据类型，上传 CSV 文件，核对字段后导入。</p></div>
+        <button className="button-secondary" disabled={downloadingTemplate} onClick={handleTemplateDownload} type="button">
+          <Download size={16}/>{downloadingTemplate ? "下载中…" : "下载模板"}
+        </button>
       </section>
-
+      <div className="entity-switch">
+        {importConfigs.map(item => <button key={item.key} type="button" disabled={submitting}
+          aria-pressed={item.key === selectedEntity} onClick={() => handleEntityChange(item.key)}>
+          {item.label.replace("导入", "")}
+        </button>)}
+      </div>
       {message ? <p className="success-text">{message}</p> : null}
       {error ? <ErrorCard message={error} detail="请优先检查模板字段、权限范围、外键引用和时间格式是否正确。" /> : null}
-
-      <section className="metric-grid">
-        <article className="metric-card">
-          <strong className="metric-value">{currentConfig.requiredFields.length}</strong>
-          <span className="metric-label">必填字段</span>
-        </article>
-        <article className="metric-card">
-          <strong className="metric-value">只新增</strong>
-          <span className="metric-label">重复主键策略</span>
-        </article>
-        <article className="metric-card">
-          <strong className="metric-value">CRM Read</strong>
-          <span className="metric-label">复用权限</span>
-        </article>
-        <article className="metric-card">
-          <strong className="metric-value">{result?.success_count ?? 0}</strong>
-          <span className="metric-label">最近成功行</span>
-        </article>
-      </section>
 
       <div className="section-eyebrow-row">
         <p className="eyebrow">Workspace</p>
@@ -607,19 +594,20 @@ export default function ImportsPage() {
             </div>
 
             <div className="import-upload-box">
-              <strong>当前模板字段</strong>
-              <p className="muted-text">{currentConfig.requiredFields.join("、")}</p>
-              <label className="import-file-field">
-                <span>选择 CSV 文件</span>
-                <input
-                  accept=".csv,text/csv"
-                  onChange={handleFileChange}
-                  type="file"
-                />
+              <label className={`dropzone ${dragging ? "dragging" : ""}`}
+                onDragOver={event => { event.preventDefault(); setDragging(true); }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={event => {
+                  event.preventDefault();
+                  setDragging(false);
+                  void chooseFile(event.dataTransfer.files[0]);
+                }}>
+                <input type="file" disabled={submitting} accept=".csv,text/csv" aria-label="选择 CSV 文件"
+                  onChange={event => { void chooseFile(event.target.files?.[0]); event.target.value = ""; }}/>
+                <span className="file-art">{selectedFile ? <FileCheck2/> : <UploadCloud/>}</span>
+                <strong>{selectedFile?.name || "拖放 CSV 文件到这里"}</strong>
+                <span>{selectedFile ? "点击重新选择" : "或点击选择文件"}</span>
               </label>
-              <p className="muted-text">
-                {selectedFile ? `已选择文件：${selectedFile.name}` : "还没有选择文件，建议先下载模板再补数据。"}
-              </p>
               {filePrecheck ? (
                 <div className="import-precheck-box">
                   <strong>上传前预检</strong>
@@ -658,15 +646,13 @@ export default function ImportsPage() {
             </div>
 
             <div className="page-actions">
-              <button className="button-secondary" disabled={downloadingTemplate} onClick={handleTemplateDownload} type="button">
-                {downloadingTemplate ? "模板下载中..." : "下载模板"}
-              </button>
-              <button className="button" disabled={!selectedFile || submitting} onClick={handleImportSubmit} type="button">
-                {submitting ? "导入执行中..." : "开始导入"}
+              <button className="button" disabled={!selectedFile || !filePrecheck || submitting} onClick={handleImportSubmit} type="button">
+                {submitting ? "导入执行中..." : "开始导入"}<ArrowRight size={16}/>
               </button>
               <button
                 className="ghost-button"
                 onClick={() => {
+                  selection.current++;
                   setSelectedFile(null);
                   setFilePrecheck(null);
                   setResult(null);
@@ -676,7 +662,7 @@ export default function ImportsPage() {
                 }}
                 type="button"
               >
-                清空本次结果
+                清空
               </button>
             </div>
           </article>
@@ -685,12 +671,16 @@ export default function ImportsPage() {
             <div className="panel-header">
               <div>
                 <p className="eyebrow">Validation Notes</p>
-                <h2>校验规则</h2>
+                <h2>导入须知</h2>
               </div>
             </div>
             <div className="detail-list">
+              <div className="field-notes">
+                <strong>必填字段 · {currentConfig.requiredFields.length}</strong>
+                <div>{currentConfig.requiredFields.map(field => <code key={field}>{field}</code>)}</div>
+              </div>
               {currentConfig.validationRules.map((rule) => (
-                <div className="detail-item" key={rule}>
+                <div className="rule" key={rule}><CheckCircle2 size={16}/>
                   <p>{rule}</p>
                 </div>
               ))}
