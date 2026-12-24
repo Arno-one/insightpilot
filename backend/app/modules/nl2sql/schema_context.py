@@ -51,27 +51,17 @@ AGG_DEFAULTS = [
 def build_schema_text() -> str:
     """动态反射数据库结构，并叠加 InsightPilot 业务语义说明。"""
     inspector = inspect(engine)
-    table_names = [name for name in inspector.get_table_names() if name not in EXCLUDE_TABLES]
+    # 仅提供经营问数用到的表和字段名，避免全库 DDL 超过模型输入上限。
+    tables = {"crm_customer", "crm_deal", "crm_follow_up_record", "customer_risk_snapshot",
+              "approval_record", "sales_task", "business_report", "notification_record", "sys_user"}
     sections: list[str] = []
-
-    for table_name in sorted(table_names):
-        comment = TABLE_COMMENTS.get(table_name, "业务数据表")
-        sections.append(f"## {table_name} — {comment}")
-        for column in inspector.get_columns(table_name):
-            pk = " [PK]" if column.get("primary_key") else ""
-            nullable = "NULL" if column.get("nullable") else "NOT NULL"
-            col_comment = column.get("comment") or ""
-            suffix = f" -- {col_comment}" if col_comment else ""
-            sections.append(f"  {column['name']} {column['type']} {nullable}{pk}{suffix}")
-
-        fks = inspector.get_foreign_keys(table_name)
-        if fks:
-            sections.append("  --- 外键 ---")
-            for fk in fks:
-                constrained = ", ".join(fk.get("constrained_columns") or [])
-                referred = f"{fk.get('referred_table')}.{', '.join(fk.get('referred_columns') or [])}"
-                sections.append(f"  FOREIGN KEY ({constrained}) → {referred}")
-        sections.append("")
+    for table_name in sorted(tables.intersection(inspector.get_table_names())):
+        fields = [col["name"] for col in inspector.get_columns(table_name)]
+        if table_name == "sys_user":
+            # 负责人关联只需要标识和显示名。
+            fields = [name for name in fields if name in {"tenant_id", "user_id", "real_name", "is_deleted"}]
+        comment = TABLE_COMMENTS.get(table_name, "用户表")
+        sections.append(f"{table_name}({', '.join(fields)}) — {comment}")
 
     sections.append("## 跨表 JOIN 路径（关键关联）")
     sections.extend([f"  {item}" for item in EXTRA_JOIN_PATHS])

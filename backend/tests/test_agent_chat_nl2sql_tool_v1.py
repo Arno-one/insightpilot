@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -7,7 +8,12 @@ from tests.test_nl2sql_persistence_v1 import _cleanup_nl2sql_fixture, _ensure_nl
 from tests.test_nl2sql_query_pipeline_v1 import _cleanup_probe_rows, _ensure_probe_table_exists, _seed_probe_rows
 
 
-def test_unified_agent_chat_runs_nl2sql_tool_for_data_query(monkeypatch):
+# 同时覆盖显式意图和页面快捷问题，确保未关联客户也能收到问数回复。
+@pytest.mark.parametrize("body", [
+    {"role": "user", "intent": "data_query", "content": "列出测试数据"},
+    {"role": "user", "content": "本月高风险客户有多少？"},
+])
+def test_unified_agent_chat_runs_nl2sql_tool_for_data_query(monkeypatch, body):
     _ensure_agent_chat_tables_exist()
     _ensure_nl2sql_tables_exist()
     _ensure_probe_table_exists()
@@ -40,7 +46,7 @@ def test_unified_agent_chat_runs_nl2sql_tool_for_data_query(monkeypatch):
         message_response = client.post(
             f"/api/agent/chat/sessions/{session_id}/messages",
             headers=headers,
-            json={"role": "user", "intent": "data_query", "content": "列出测试数据"},
+            json=body,
         )
         assert message_response.status_code == 200
         data = message_response.json()["data"]
@@ -48,7 +54,8 @@ def test_unified_agent_chat_runs_nl2sql_tool_for_data_query(monkeypatch):
         assert data["runtime"]["handled"] is True
         assert data["runtime"]["handler"] == "data.query_sql"
         assert data["assistant_message"]["tool_name"] == "data.query_sql"
-        assert "查询完成，返回 1 行数据" in data["assistant_message"]["content"]
+        assert "名称为 **" in data["assistant_message"]["content"]
+        assert "probe_id" not in data["assistant_message"]["content"]
         assert data["assistant_message"]["metadata_json"]["row_count"] == 1
         assert "nl2sql_probe.is_deleted = 0" in data["assistant_message"]["metadata_json"]["sql"]
         assert data["session"]["message_count"] == 2

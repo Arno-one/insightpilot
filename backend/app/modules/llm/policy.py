@@ -24,7 +24,8 @@ def resolve_user(tenant_id, user_id):
 
 
 def model_for(source, default="deepseek-chat"):
-    return settings.llm_routes.get(source, default)
+    # 允许本地配置统一模型，具体业务的路由优先。
+    return settings.llm_routes.get(source, settings.llm_routes.get("*", default))
 
 
 def price(model, usage):
@@ -83,7 +84,7 @@ def change_budget(tenant_id, user_id, day, delta):
                 raise RuntimeError("模型日预算不足")
 
 
-def request(client, tenant_id, user_id, *, messages, model, temperature, max_tokens=None):
+def reserve_tokens(tenant_id, user_id, messages, max_tokens):
     content = "".join(message["content"] for message in messages)
     if len(content) > settings.llm_input_chars:
         raise ValueError("模型输入超过长度上限")
@@ -92,13 +93,22 @@ def request(client, tenant_id, user_id, *, messages, model, temperature, max_tok
     reserve = len(content.encode("utf-8")) + 128 + output
     day = datetime.now(timezone.utc).date()
     change_budget(tenant_id, user_id, day, reserve)
-    response = client.chat.completions.create(
-        model=model, messages=messages, temperature=temperature, max_tokens=output,
-    )
-    actual = extract_token_usage(response)["total_tokens"]
+    return day, reserve, output
+
+
+def settle_tokens(tenant_id, user_id, day, reserve, actual):
     if actual:
         try:
             change_budget(tenant_id, user_id, day, actual - reserve)
         except (SQLAlchemyError, RuntimeError):
             logger.exception("预算结算异常，保留预留记录")
+
+
+def request(client, tenant_id, user_id, *, messages, model, temperature, max_tokens=None):
+    # 普通请求与流式总结共用同一份预算。
+    day, reserve, output = reserve_tokens(tenant_id, user_id, messages, max_tokens)
+    response = client.chat.completions.create(
+        model=model, messages=messages, temperature=temperature, max_tokens=output,
+    )
+    settle_tokens(tenant_id, user_id, day, reserve, extract_token_usage(response)["total_tokens"])
     return response

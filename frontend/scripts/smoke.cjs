@@ -46,6 +46,15 @@ const assert = require('node:assert/strict');
     assert.deepEqual(requests, [null, 'approvals']);
     await page.goto('/tasks');
     await page.getByText('任务列表', { exact: true }).first().waitFor();
+    // 只在演示站点验证入口合并，浏览器回归不消耗付费模型额度。
+    await page.goto('/nl2sql');
+    await page.waitForURL('**/agent-chat');
+    assert.equal(await page.locator('nav a[href="/nl2sql"]').count(), 0);
+    await page.getByRole('button', { name: '新对话', exact: true }).click();
+    await page.getByRole('textbox', { name: '输入问题' }).fill('你好');
+    await page.keyboard.press('Enter');
+    await page.getByRole('log').getByText(/我可以帮你查经营数据/).waitFor();
+    assert.doesNotMatch(await page.getByRole('log').innerText(), /Trace|SQL|执行计划/);
     await login('系统管理');
     await page.locator('.toolbar').waitFor();
     await page.goto('/system/health');

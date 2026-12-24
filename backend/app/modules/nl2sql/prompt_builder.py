@@ -11,6 +11,8 @@ SYSTEM_PROMPT = """
 5. 表名和字段名必须完全来自给定 Schema。
 6. 默认追加 LIMIT 100，除非用户明确要求更小 TopN。
 7. 无法回答或超出数据库范围时返回 UNSUPPORTED。
+8. 追问客户名单时沿用上一轮时间与筛选口径，关联 crm_customer，按租户和 customer_id 连接，只返回去重后的 customer_name。追问原因时返回 customer_name 和该时间范围内最新风险记录的 llm_reason，不推测原因。
+9. 除 customer_name 外，优先给展示字段起准确的中文别名，避免内部标识。
 建议风格：
 - 不使用 SELECT *，明确列出字段。
 - 多表查询使用显式 JOIN ... ON。
@@ -21,7 +23,20 @@ SYSTEM_PROMPT = """
 FEW_SHOT_EXAMPLES = [
     {
         "question": "本月高风险客户有多少个？",
-        "sql": "SELECT COUNT(DISTINCT rs.customer_id) AS high_risk_customer_count FROM customer_risk_snapshot rs WHERE rs.tenant_id = :tenant_id AND rs.risk_level = 'high' LIMIT 100",
+        "sql": "SELECT COUNT(DISTINCT rs.customer_id) AS high_risk_customer_count FROM customer_risk_snapshot rs WHERE rs.tenant_id = :tenant_id AND rs.risk_level = 'high' "
+               "AND rs.created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') "
+               "AND rs.created_at < DATE_ADD(LAST_DAY(CURDATE()), INTERVAL 1 DAY) LIMIT 100",
+    },
+    {
+        # 按原筛选范围取每位客户最近的一次高风险记录，同一时间用主键打破并列。
+        "question": "本月高风险客户的风险原因分别是什么？",
+        "sql": "SELECT c.customer_name, r.llm_reason FROM (SELECT customer_id, tenant_id, llm_reason, "
+               "ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY created_at DESC, id DESC) AS rn "
+               "FROM customer_risk_snapshot WHERE tenant_id = :tenant_id AND risk_level = 'high' "
+               "AND created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') "
+               "AND created_at < DATE_ADD(LAST_DAY(CURDATE()), INTERVAL 1 DAY)) r "
+               "JOIN crm_customer c ON c.tenant_id = r.tenant_id AND c.customer_id = r.customer_id "
+               "WHERE r.rn = 1 LIMIT 100",
     },
     {
         "question": "按负责人统计开放商机金额排行前5名",

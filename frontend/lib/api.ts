@@ -94,7 +94,7 @@ function shouldUseJsonContentType(body: BodyInit | null | undefined) {
   return true;
 }
 
-async function requestWithAuth(path: string, init: RequestInit = {}) {
+export async function requestWithAuth(path: string, init: RequestInit = {}) {
   const token = getToken();
   const headers = new Headers(init.headers);
   // 中文注释：只有普通 JSON 请求才补 Content-Type，FormData 要交给浏览器自动追加 boundary。

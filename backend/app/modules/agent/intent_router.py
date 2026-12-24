@@ -121,6 +121,9 @@ INTENT_KEYWORDS: dict[str, list[str]] = {
         "多少",
         "几个",
         "总数",
+        "数量",
+        "几位",
+        "几家",
         "统计",
         "查询",
         "排行",
@@ -215,6 +218,11 @@ def _score_intent(question: str, intent: str, keywords: list[str]) -> tuple[int,
         keyword in matched for keyword in ["跟进策略", "跟进计划", "回访策略", "触达策略", "跟进话术", "怎么跟进", "如何跟进"]
     ):
         score += 6
+    # “高风险”是统计范围。询问客户数量时，不要求先绑定单个客户。
+    if (intent == INTENT_DATA_QUERY and "风险" in question and "客户" in question
+            and any(word in question for word in ("多少", "几个", "总数", "数量", "几位", "几家"))
+            and not any(word in question for word in ("为什么", "原因", "怎么跟进", "这个客户", "该客户"))):
+        score += 5
     if intent == INTENT_RISK_ANALYSIS and any(keyword in matched for keyword in ["风险", "流失", "预警", "竞品"]):
         score += 3
     if intent == INTENT_REPORT_QUERY and any(keyword in matched for keyword in ["报告", "日报", "周报", "月报", "经营简报"]):

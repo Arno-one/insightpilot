@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { EmptyCard, ErrorCard, LoadingCard } from "@/components/DataState";
@@ -884,6 +885,7 @@ export default function AgentTracePage() {
         <div>
           <p className="eyebrow">Execution Trace</p>
           <h1>Agent 执行追踪</h1>
+          <Link className="button-secondary" href="/agent-trace/conversations">会话诊断与恢复</Link>
         </div>
       </section>
 

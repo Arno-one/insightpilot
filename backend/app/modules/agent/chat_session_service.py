@@ -202,7 +202,8 @@ def append_chat_message(
     message_id: str | None = None,
 ) -> dict[str, Any]:
     """追加单条统一消息，并同步刷新会话摘要字段。"""
-    normalized_content = _normalize_text(content)
+    # 保留回答中的段落、列表和表格换行，预览仍保持单行。
+    normalized_content = str(content or "").strip()
     if not normalized_content:
         raise ValueError("消息内容不能为空")
 
@@ -332,7 +333,7 @@ def list_chat_messages(
             WHERE tenant_id = :tenant_id
               AND user_id = :user_id
               AND session_id = :session_id
-            ORDER BY created_at ASC, id ASC
+            ORDER BY created_at DESC, id DESC
             LIMIT :limit
             """
         ),
@@ -343,7 +344,7 @@ def list_chat_messages(
             "limit": max(1, min(limit, 500)),
         },
     ).mappings().all()
-    return [_row_to_message(row) for row in rows]
+    return [_row_to_message(row) for row in reversed(rows)]
 
 
 def close_chat_session(db: Session, *, tenant_id: str, user_id: str, session_id: str) -> dict[str, Any]:

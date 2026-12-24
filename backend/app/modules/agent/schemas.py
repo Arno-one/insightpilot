@@ -37,3 +37,9 @@ class AgentChatRecoveryActionEventRequest(BaseModel):
 
 class AgentChatIntentRouteRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=4000)
+
+
+class ConversationRequest(BaseModel):
+    """普通对话不接受客户端指定的工具名、意图或追踪元数据。"""
+    content: str = Field(min_length=1, max_length=4000)
+    confirmed_message: str | None = None

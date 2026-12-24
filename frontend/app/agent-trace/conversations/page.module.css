@@ -1,0 +1,745 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.sidebar,
+.context {
+  position: sticky;
+  top: 84px;
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.field select {
+  min-height: 46px;
+  padding: 0 42px 0 14px;
+  border: 1px solid rgba(151, 184, 210, 0.26);
+  border-radius: 14px;
+}
+
+.sessionItem {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  text-align: left;
+  background: var(--fill);
+  cursor: pointer;
+}
+
+.sessionItem:hover,
+.sessionItemActive {
+  border-color: rgba(0, 113, 227, 0.42);
+  background: rgba(0, 113, 227, 0.1);
+}
+
+.sessionItem span,
+.sessionItem small {
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.sessionRecovery {
+  width: fit-content;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 200, 87, 0.26);
+  border-radius: 999px;
+  color: var(--warning);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+  background: rgba(255, 200, 87, 0.08);
+}
+
+.sessionRecoveryFailed {
+  border-color: rgba(255, 104, 104, 0.38);
+  color: var(--danger);
+  background: rgba(255, 104, 104, 0.09);
+}
+
+.thread {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.messageList {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  min-height: clamp(220px, 33vh, 440px);
+  overflow-y: auto;
+}
+
+.message {
+  display: grid;
+  gap: 10px;
+  max-width: min(900px, 86%);
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  overflow: hidden;
+}
+
+.message p {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-muted);
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.message strong,
+.message span,
+.message a,
+.message em,
+.message pre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.message :global(.meta-row) {
+  min-width: 0;
+}
+
+.message :global(.meta-row) > *,
+.runtimeDock :global(.meta-chip),
+.runtimeDock :global(.pill) {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recoveryEventMessage {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 680px);
+  min-width: 0;
+  justify-self: center;
+  padding: 10px 12px;
+  border: 1px dashed rgba(255, 200, 87, 0.28);
+  border-radius: var(--radius-md);
+  background: rgba(255, 200, 87, 0.06);
+}
+
+.recoveryEventMessage div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.recoveryEventMessage strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.recoveryEventMessage span,
+.recoveryEventMessage p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.recoveryEventLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.recoveryEventLinks a {
+  max-width: 100%;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.recoveryEventLinks a:hover {
+  text-decoration: underline;
+}
+
+.inlineDetailButton {
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.inlineDetailButton:hover {
+  text-decoration: underline;
+}
+
+.traceLink,
+.runtimeTraceLink {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid rgba(0, 113, 227, 0.3);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  background: rgba(0, 113, 227, 0.08);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.traceLink:hover,
+.runtimeTraceLink:hover {
+  border-color: rgba(0, 113, 227, 0.58);
+  background: rgba(0, 113, 227, 0.14);
+}
+
+.runtimeTraceLink {
+  margin-top: 10px;
+}
+
+.recoveryStatus {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid rgba(255, 200, 87, 0.24);
+  border-radius: var(--radius-md);
+  background: rgba(255, 200, 87, 0.07);
+}
+
+.recoveryStatus strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.recoveryStatus span {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.recoveryStatusLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.recoveryStatusLinks a {
+  max-width: 100%;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.recoveryStatusLinks a:hover {
+  text-decoration: underline;
+}
+
+.recoverySummary {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 200, 87, 0.18);
+}
+
+.recoverySummary span {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.drawerBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(2, 8, 23, 0.58);
+}
+
+.recoveryDrawer {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  width: min(460px, 100%);
+  height: 100%;
+  padding: 22px;
+  border-left: 1px solid var(--line);
+  background: var(--bg-panel);
+  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.32);
+  overflow-y: auto;
+}
+
+.drawerHeader {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.drawerHeader h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 20px;
+}
+
+.drawerGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.drawerGrid div,
+.drawerError,
+.drawerNote {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+}
+
+.drawerGrid span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.drawerGrid strong,
+.drawerError strong,
+.drawerNote strong {
+  color: var(--text);
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.drawerError {
+  border-color: rgba(255, 104, 104, 0.32);
+  background: rgba(255, 104, 104, 0.08);
+}
+
+.drawerError p,
+.drawerNote p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.drawerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drawerHistory {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.drawerHistoryHeader {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawerHistoryHeader strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.drawerHistoryHeader span,
+.drawerHistoryItem span,
+.drawerEmpty {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.drawerHistoryItem {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 200, 87, 0.18);
+  border-radius: var(--radius-md);
+  background: rgba(255, 200, 87, 0.06);
+}
+
+.drawerHistoryItem strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.drawerHistoryItem p,
+.drawerEmpty {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.drawerHistoryItem p {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.recoveryPlan {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px;
+  border: 1px solid rgba(255, 200, 87, 0.24);
+  border-radius: var(--radius-md);
+  background: rgba(255, 200, 87, 0.07);
+}
+
+.recoveryItem {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+
+.recoveryItem strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.recoveryItem span {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.recoveryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: 30px;
+  margin-top: 4px;
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 200, 87, 0.36);
+  border-radius: 999px;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  background: rgba(255, 200, 87, 0.1);
+  cursor: pointer;
+}
+
+.recoveryAction:hover:not(:disabled) {
+  border-color: rgba(255, 200, 87, 0.62);
+  background: rgba(255, 200, 87, 0.16);
+}
+
+.recoveryAction:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.runtimePlanner {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid rgba(0, 113, 227, 0.22);
+  border-radius: var(--radius-md);
+  background: rgba(0, 113, 227, 0.07);
+}
+
+.runtimePlanner strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.runtimePlanner span,
+.runtimePlannerSteps em {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.runtimePlannerSteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.runtimePlannerSteps em {
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid rgba(0, 113, 227, 0.2);
+  border-radius: 999px;
+  font-style: normal;
+  background: var(--fill);
+}
+
+.nl2sqlArtifact {
+  display: grid;
+  gap: 12px;
+  min-width: min(560px, 100%);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.artifactHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.artifactHeader div:first-child {
+  display: grid;
+  gap: 4px;
+}
+
+.artifactHeader strong {
+  color: var(--text);
+}
+
+.artifactHeader span,
+.artifactFooter {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.artifactStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.artifactStats span {
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid rgba(75, 211, 138, 0.28);
+  border-radius: 999px;
+  color: var(--text);
+  background: rgba(75, 211, 138, 0.08);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifactError {
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 108, 108, 0.28);
+  border-radius: 8px;
+  color: var(--danger) !important;
+  background: rgba(255, 108, 108, 0.08);
+}
+
+.sqlDetails {
+  border: 1px solid rgba(151, 184, 210, 0.18);
+  border-radius: 8px;
+  background: var(--fill);
+  overflow: hidden;
+}
+
+.sqlDetails summary {
+  padding: 10px 12px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sqlDetails pre,
+.resultPreview {
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.sqlDetails pre {
+  padding: 12px;
+  border-top: 1px solid rgba(151, 184, 210, 0.14);
+  color: var(--accent);
+}
+
+.resultPreview {
+  padding: 12px;
+  border: 1px solid rgba(151, 184, 210, 0.18);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--fill);
+}
+
+.artifactFooter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.artifactFooter span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.messageUser {
+  justify-self: end;
+  border-color: rgba(0, 113, 227, 0.28);
+  background: rgba(0, 113, 227, 0.08);
+}
+
+.messageAssistant {
+  justify-self: start;
+  border-color: rgba(75, 211, 138, 0.22);
+  background: rgba(75, 211, 138, 0.07);
+}
+
+.messageEmpty {
+  max-width: 100%;
+  justify-self: stretch;
+  padding: 36px 14px;
+  justify-items: center;
+  background: radial-gradient(ellipse at 50% 0%, #9e77ff18, transparent 75%);
+  border: none;
+}
+
+.messageEmpty strong {
+  font-size: 26px;
+  margin-bottom: 12px;
+}
+
+.composer {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.composer textarea {
+  min-height: 118px;
+  resize: vertical;
+}
+
+.runtimeDock {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(151, 184, 210, 0.18);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+}
+
+.runtimeDockHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.runtimeDockHeader h2 {
+  margin: 0;
+}
+
+.runtimeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.runtimeCard {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(151, 184, 210, 0.16);
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.runtimeCard strong {
+  color: var(--text);
+}
+
+.runtimeCard p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1180px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar,
+  .context {
+    position: static;
+  }
+
+  .messageList {
+    min-height: 220px;
+  }
+}
+
+@media (max-width: 720px) {
+  .message {
+    max-width: 100%;
+  }
+
+  .runtimeGrid {
+    grid-template-columns: 1fr;
+  }
+}

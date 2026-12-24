@@ -102,11 +102,17 @@ def generate_sql(
     try:
         response = policy.request(client, tenant_id, user_id,
             model=model_name,
-            max_tokens=500,
+            # 多轮追问可能包含窗口函数，仍受统一输出上限与日预算约束。
+            max_tokens=1200 if "【当前追问】" in question else 500,
             temperature=0,
             messages=build_messages(question, schema_text=schema_text),
         )
         usage = extract_token_usage(response)
+        if getattr(response.choices[0], "finish_reason", None) == "length":
+            # 截断的语句即使通过语法检查，也可能丢掉筛选条件。
+            status = "failed"
+            error_message = "模型输出被截断"
+            return "UNSUPPORTED", int((time.perf_counter() - started) * 1000)
         return response.choices[0].message.content or "UNSUPPORTED", int((time.perf_counter() - started) * 1000)
     except Exception as exc:
         status = "failed"

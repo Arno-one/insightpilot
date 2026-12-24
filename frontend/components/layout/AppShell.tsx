@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, FolderInput, Users, Sparkles, ChartSpline, ShieldAlert, ListChecks, ClipboardCheck, Bell, FileChartColumn, Library, Activity, HeartPulse, Settings2, PanelLeft, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, FolderInput, Users, Sparkles, ShieldAlert, ListChecks, ClipboardCheck, Bell, FileChartColumn, Library, Activity, HeartPulse, Settings2, PanelLeft, LogOut, Menu, X } from "lucide-react";
 import { Brand, ThemeButton } from "./Appearance";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -45,13 +45,6 @@ const navItems: NavItem[] = [
     href: "/agent-chat",
     permissions: ["crm:customer:read:self"],
     icon: Sparkles,
-    group: "智能助手"
-  },
-  {
-    label: "智能问数",
-    href: "/nl2sql",
-    permissions: ["crm:customer:read:self"],
-    icon: ChartSpline,
     group: "智能助手"
   },
   {

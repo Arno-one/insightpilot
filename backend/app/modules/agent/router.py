@@ -2,6 +2,9 @@ import json
 import math
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from app.modules.agent import conversation
+from app.modules.agent.schemas import ConversationRequest
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
@@ -806,6 +809,9 @@ def _load_latest_data_query_context(messages: list[dict]) -> dict | None:
         if item.get("role") != "assistant":
             continue
         metadata = item.get("metadata_json") or {}
+        # 失败时保留最近的有效口径，避免把截断的查询继续带给模型。
+        if metadata.get("error") or metadata.get("runtime_status") == "failed":
+            continue
         if metadata.get("runtime_handler") not in {
             "nl2sql_tool",
             "data.query_sql",
@@ -1425,7 +1431,7 @@ def append_agent_chat_user_message(
     db: Session = Depends(get_db),
     readonly_db: Session = Depends(get_readonly_db),
 ):
-    """统一入口写入用户消息；Agent 回复会在后续 Runtime 接入时由服务层写入。"""
+    """统一对话入口，完成意图识别、业务工具调用、消息持久化和追踪。"""
     if body.role != "user":
         raise HTTPException(status_code=400, detail="统一对话入口 V1 仅允许直接写入用户消息")
 
@@ -1447,6 +1453,14 @@ def append_agent_chat_user_message(
         session_id=session_id,
         limit=20,
     )
+    # 仅承接紧邻的数据对话，不能把审批、创建任务等指令改写成查询。
+    if (not body.intent and existing_messages and existing_messages[-1].get("role") == "assistant"
+            and existing_messages[-1].get("intent") in {"data_query", "business_analysis"}
+            and resolved_intent != intent_router.INTENT_ACTION_EXECUTION
+            and any(phrase in body.content for phrase in (
+                "分别是", "哪几", "哪些客户", "列出他们", "列出这些", "他们的", "他们为什么",
+                "为什么他们", "这些客户", "上月呢", "上个月呢", "上周呢", "按负责人", "风险原因分别"))):
+        resolved_intent = intent_router.INTENT_DATA_QUERY
     data_context_intents = {
         intent_router.INTENT_DATA_QUERY,
         intent_router.INTENT_BUSINESS_ANALYSIS,
@@ -2201,3 +2215,49 @@ def clear_risk_chat_session(
         customer_id=customer_id,
     )
     return success({"customer_id": customer_id, "session_history": session_items}, "会话记忆已清空")
+
+
+@router.get("/chat/sessions/{session_id}/answers")
+def conversation_history(session_id: str, current_user=Depends(require_permission("crm:customer:read:self")),
+                         db=Depends(get_db)):
+    """只展示可读消息，隐藏追踪、恢复事件和内部标识。"""
+    _load_chat_session_or_404(db, current_user, session_id)
+    messages = chat_session_service.list_chat_messages(
+        db, tenant_id=current_user["tenant_id"], user_id=current_user["user_id"],
+        session_id=session_id, limit=500)
+    question = ""
+    items = []
+    for message in messages:
+        if message["role"] not in ("user", "assistant"):
+            continue
+        if message["role"] == "user":
+            question = message["content"]
+        items.append(conversation.view(db, current_user, message, question))
+    return success(items)
+
+
+@router.post("/chat/sessions/{session_id}/answers")
+def conversation_reply(session_id: str, body: ConversationRequest,
+                       current_user=Depends(require_permission("crm:customer:read:self")),
+                       db=Depends(get_db), readonly_db=Depends(get_readonly_db)):
+    session = _load_chat_session_or_404(db, current_user, session_id)
+    if session["status"] != "active":
+        raise HTTPException(409, "会话已关闭，请新建对话。")
+    question = body.content.strip()
+    if not question:
+        raise HTTPException(422, "请填写你的问题。")
+    # 审批前让用户核对最近一次回复，避免旧会话中的建议被意外提交。
+    if intent_router.route_intent(question).intent == intent_router.INTENT_ACTION_EXECUTION:
+        messages = chat_session_service.list_chat_messages(
+            db, tenant_id=current_user["tenant_id"], user_id=current_user["user_id"],
+            session_id=session_id, limit=1)
+        if not _load_latest_recommended_actions(messages):
+            raise HTTPException(409, "请先生成一份跟进建议，再确认提交审批。")
+        if body.confirmed_message != messages[-1]["message_id"]:
+            return {"confirm": messages[-1]["message_id"]}
+    def run():
+        return append_agent_chat_user_message(session_id, AgentChatMessageCreateRequest(content=question),
+                                               current_user, db, readonly_db)
+    return StreamingResponse(conversation.stream_answer(db, current_user, question, run),
+                             media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
